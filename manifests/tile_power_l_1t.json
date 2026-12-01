@@ -1,6 +1,6 @@
 {
   "schema": "studio-manifest/v1",
-  "source": "tiles@20ee3f3",
+  "source": "tiles@043fc1a",
   "tile": "Power.L.1T",
   "palette": {
     "label": "Power.L.1T",
@@ -836,6 +836,20 @@
       "description": "Read (and clear) the ADC comparator alarm flags.",
       "params": [],
       "returns": "uint8_t",
+      "receiver": "tile_t*"
+    },
+    {
+      "qname": [
+        "$slot",
+        "is_battery_present"
+      ],
+      "symbol": "tile_power_l_1t_is_battery_present",
+      "header": "tile_power_l_1t.h",
+      "category": "tile",
+      "description": "Is a battery connected? Blocking (up to ~1 s).",
+      "params": [],
+      "returns": "uint8_t",
+      "dsl_returns": "bool",
       "receiver": "tile_t*"
     }
   ],

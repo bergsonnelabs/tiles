@@ -657,3 +657,124 @@ uint8_t tile_power_l_1t_get_adc_comparators(tile_t* tile)
                       BQ25150_FLAG2_COMP2_ALARM |
                       BQ25150_FLAG2_COMP3_ALARM));
 }
+
+/* ============================================================== */
+/* v3.5: battery presence (see the header for the measurements)    */
+/* ============================================================== */
+
+#define BQ25150_STAT0_VIN_PGOOD   0x01
+#define BQ25150_STAT1_BAT_UVLO    0x10
+#define BQ25150_STAT1_VIN_OVP     0x80
+
+/* Checked reads. bq_read() returns 0 on a bus error, which here would read as
+ * "no VIN" and so as "battery present": every decision below needs to know the
+ * bus answered. */
+static int bq_read_ok(tile_t* tile, uint8_t reg, uint8_t *v)
+{
+    return tile->hal->i2c_read(tile->hal->handle, tile->id, reg, v, 1) == 0;
+}
+
+static int bq_write_ok(tile_t* tile, uint8_t reg, uint8_t v)
+{
+    return tile->hal->i2c_write(tile->hal->handle, tile->id, reg, &v, 1) == 0;
+}
+
+/* VBAT register in mV, checked. With VIN present the ADC refreshes on its own
+ * about every 250 ms (seen on cold and warm boots), so at the end of a 1 s
+ * pause the reading is from late in it. A manual conversion cannot be forced
+ * instead: with VIN present ADC_READY never set within 60 ms on the bench. */
+static int vbat_reg_mv_ok(tile_t* tile, uint16_t *mv)
+{
+    uint8_t buf[2];
+    if (tile->hal->i2c_read(tile->hal->handle, tile->id,
+                            BQ25150_REG_ADC_DATA_VBAT_M, buf, 2) != 0)
+        return 0;
+    *mv = adc_scale((uint16_t)(((uint16_t)buf[0] << 8) | buf[1]), 6000);
+    return 1;
+}
+
+power_l_1t_battery_t tile_power_l_1t_battery_check_begin(tile_t* tile,
+                                                         power_l_1t_battery_check_t *chk)
+{
+    if (!chk || tile->state != TILE_STATE_READY) return POWER_L_1T_BATTERY_UNKNOWN;
+    chk->pending = 0;
+    chk->unconfirmed = 0;
+
+    uint8_t s0, s1, ic1, ic2;
+    if (!bq_read_ok(tile, BQ25150_REG_STAT0, &s0) ||
+        !bq_read_ok(tile, BQ25150_REG_STAT1, &s1) ||
+        !bq_read_ok(tile, BQ25150_REG_ICCTRL1, &ic1) ||
+        !bq_read_ok(tile, BQ25150_REG_ICCTRL2, &ic2))
+        return POWER_L_1T_BATTERY_UNKNOWN;
+
+    /* VIN over-voltage: the chip may be running from VIN even though PGOOD is
+     * clear, so "no PGOOD" below would not prove a cell. */
+    if (s1 & BQ25150_STAT1_VIN_OVP) return POWER_L_1T_BATTERY_UNKNOWN;
+
+    /* No usable VIN, yet the chip answers on I2C: it is running from a cell. */
+    if (!(s0 & BQ25150_STAT0_VIN_PGOOD)) return POWER_L_1T_BATTERY_PRESENT;
+
+    /* Charger already off (CHARGER_DISABLE, or PMID not AUTO): nothing drives
+     * the pin, so it reads the cell's voltage, or a bare pin's (~1.6 V). */
+    if ((ic2 & 0x01) || (ic1 & 0x03)) {
+        uint16_t vbat;
+        if (!vbat_reg_mv_ok(tile, &vbat)) return POWER_L_1T_BATTERY_UNKNOWN;
+        return ((s1 & BQ25150_STAT1_BAT_UVLO) || vbat < POWER_L_1T_BATTERY_ABSENT_MV)
+                   ? POWER_L_1T_BATTERY_ABSENT : POWER_L_1T_BATTERY_PRESENT;
+    }
+
+    /* Charging: a bare pin is driven like a full cell. Pause charging and let
+     * end() see whether it collapses. Mark pending before the write so a failed
+     * write is still undone by end(). */
+    chk->vbat_before_mv = tile_power_l_1t_get_vbat_mv(tile);
+    chk->uvlo_before = (s1 & BQ25150_STAT1_BAT_UVLO) ? 1u : 0u;
+    chk->pending = 1;
+    if (!bq_write_ok(tile, BQ25150_REG_ICCTRL2, (uint8_t)(ic2 | 0x01)))
+        chk->unconfirmed = 1;
+    return POWER_L_1T_BATTERY_PENDING;
+}
+
+power_l_1t_battery_t tile_power_l_1t_battery_check_end(tile_t* tile,
+                                                       power_l_1t_battery_check_t *chk)
+{
+    if (!chk || !chk->pending || tile->state != TILE_STATE_READY)
+        return POWER_L_1T_BATTERY_UNKNOWN;
+
+    /* Look while charging is still paused. The UVLO comparator decides (it is
+     * analog and live: a bare pin tripped it 130-300 ms into the pause and it
+     * held until charging resumed). The ADC is a backup for a UVLO that was
+     * already set, or one set below where the pin settles. */
+    uint8_t s1 = 0;
+    int have_s1 = bq_read_ok(tile, BQ25150_REG_STAT1, &s1);
+    uint16_t vbat = 0;
+    int have_vbat = vbat_reg_mv_ok(tile, &vbat);
+
+    /* Restore charging before returning anything. On failure leave pending
+     * set: charging is still paused and the caller must call end() again. */
+    uint8_t ic2;
+    if (!bq_read_ok(tile, BQ25150_REG_ICCTRL2, &ic2) ||
+        !bq_write_ok(tile, BQ25150_REG_ICCTRL2, (uint8_t)(ic2 & ~0x01)))
+        return POWER_L_1T_BATTERY_UNKNOWN;
+    chk->pending = 0;
+
+    if (chk->unconfirmed) return POWER_L_1T_BATTERY_UNKNOWN;
+    if (have_s1 && !chk->uvlo_before && (s1 & BQ25150_STAT1_BAT_UVLO))
+        return POWER_L_1T_BATTERY_ABSENT;
+    if (!have_vbat) return POWER_L_1T_BATTERY_UNKNOWN;
+    return (vbat < POWER_L_1T_BATTERY_ABSENT_MV) ? POWER_L_1T_BATTERY_ABSENT
+                                                : POWER_L_1T_BATTERY_PRESENT;
+}
+
+uint8_t tile_power_l_1t_is_battery_present(tile_t* tile)
+{
+    power_l_1t_battery_check_t chk = { 0, 0, 0, 0 };
+    power_l_1t_battery_t r = tile_power_l_1t_battery_check_begin(tile, &chk);
+    if (r == POWER_L_1T_BATTERY_PENDING) {
+        tile->hal->delay_ms(POWER_L_1T_BATTERY_CHECK_MS);
+        for (int i = 0; i < 3 && chk.pending; i++) {   /* retry if restoring failed */
+            r = tile_power_l_1t_battery_check_end(tile, &chk);
+            if (chk.pending) tile->hal->delay_ms(2);
+        }
+    }
+    return (r == POWER_L_1T_BATTERY_PRESENT) ? 1u : 0u;
+}
