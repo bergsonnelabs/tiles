@@ -65,6 +65,11 @@ static uint8_t resolve_id(uint8_t instance)
 
 /* Comms */
 #define IQS_POLL_MS            1     /* spacing of read/write attempts while waiting for a window */
+#define IQS_WRITE_POLL_MS      10    /* spacing of repeated writes: the chip holds an unserviced
+                                        window open for its I2C timeout (50 ms), and back-to-back
+                                        1 ms writes made it miss its own watchdog and reboot
+                                        mid-setup (bench 2026-12-01: 0/34 setups at 1 ms, 39/45
+                                        and no reboots at 10 ms) */
 #define IQS_WIN_MARGIN_MS      8     /* added to the report period for a window budget */
 #define IQS_BUDGET_UNKNOWN_MS  250   /* budget before the chip's report rates are known */
 #define IQS_BUDGET_MAX_MS      1000
@@ -513,11 +518,11 @@ static void wr_word(tile_t *tile, iqs7211a_state_t *s, uint8_t reg, uint16_t val
         comms_request(tile, s);
 
     uint32_t budget = win_budget(s);
-    uint32_t max_iters = budget / IQS_POLL_MS + 5U;
+    uint32_t max_iters = budget / IQS_WRITE_POLL_MS + 5U;
     uint32_t iters = 0;
     uint8_t acked = 0;
     do {
-        sleep_ms(tile, s, IQS_POLL_MS);
+        sleep_ms(tile, s, IQS_WRITE_POLL_MS);
         if (xf_write16(tile, reg, value) == 0)
             acked = 1;
         else if (stop_on_nack && acked)
@@ -557,16 +562,19 @@ static uint8_t wr_slice(tile_t *tile, iqs7211a_state_t *s, uint8_t reg, uint16_t
     uint32_t cap = step_cap(s);
     uint32_t iters = 0;
     for (;;) {
-        sleep_ms(tile, s, IQS_POLL_MS);
+        sleep_ms(tile, s, IQS_WRITE_POLL_MS);
         (void)xf_write16(tile, reg, value);
         iters++;
         uint32_t now = now_ms(s);
-        if (iters >= 3U && now - s->req_t >= budget) {
+        /* Done once the whole interval the window can open in is covered;
+         * at IQS_WRITE_POLL_MS one call (step_cap(), <= 20 ms) holds only
+         * one or two writes, so no per-call minimum. */
+        if (now - s->req_t >= budget) {
             s->wr_on = 0;
             s->req_pending = 0;   /* its window was used or has expired */
             return 1;
         }
-        if (now - t0 >= cap || iters > cap / IQS_POLL_MS + 5U)
+        if (now - t0 >= cap || iters > cap / IQS_WRITE_POLL_MS + 5U)
             return 0;
     }
 }
@@ -2159,12 +2167,14 @@ static uint8_t identify(tile_t *tile, iqs7211a_state_t *s, uint32_t timeout_ms)
     uint32_t t0 = now_ms(s);
     s->step = 1;
     for (;;) {
-        if (rd_words(tile, s, IQS7211A_REG_PRODUCT_NUM, w, 3)) {
-            found = (uint8_t)(w[0] == IQS7211A_PRODUCT_NUMBER);
-            if (found) {
-                s->ver_major = w[1];
-                s->ver_minor = w[2];
-            }
+        /* A read that starts just before its window opens comes back one
+         * byte late (0xEE filler, then the data), e.g. ee fb 02 for 763
+         * (bench 2026-12-01, ~1 init in 3 on a ring). So a mismatch is
+         * retried like silence until the timeout, not taken as a verdict. */
+        if (rd_words(tile, s, IQS7211A_REG_PRODUCT_NUM, w, 3) && w[0] == IQS7211A_PRODUCT_NUMBER) {
+            found = 1;
+            s->ver_major = w[1];
+            s->ver_minor = w[2];
             break;
         }
         if (now_ms(s) - t0 >= timeout_ms) break;

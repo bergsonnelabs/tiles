@@ -1,7 +1,7 @@
 /**
  * @file   tile_sense_cap.h
  * @brief  Capacitive trackpad driver for the Sense.CAP tile (IQS7211A).
- * @version 1.0.1
+ * @version 1.0.2
  *
  * Azoteq IQS7211A mutual-capacitance trackpad controller: up to 2-finger
  * absolute XY tracking, relative XY, per-channel touch status, an
@@ -183,10 +183,15 @@
  * ================================================================ */
 
 /* v1.0.1: docs only. @studio usage (set_layout at start, process() every
- *         pass); reset() / hw_reset() list ERR_VERIFY; ati_poll round counts. */
+ *         pass); reset() / hw_reset() list ERR_VERIFY; ati_poll round counts.
+ * v1.0.2: setup no longer reboots the chip. Repeated Comms Request writes
+ *         are spaced 10 ms, not 1 ms: the burst starved the chip's watchdog
+ *         and it cold-booted mid-setup, reported as ERR_VERIFY. identify()
+ *         retries a read that caught its window a byte late instead of
+ *         reporting NOT_FOUND. Ring bench 2026-12-01: 0/34 setups -> 58/58. */
 #define TILE_SENSE_CAP_VERSION_MAJOR  1
 #define TILE_SENSE_CAP_VERSION_MINOR  0
-#define TILE_SENSE_CAP_VERSION_PATCH  1
+#define TILE_SENSE_CAP_VERSION_PATCH  2
 
 TILES_CHECK_VERSION(1, 0);
 
