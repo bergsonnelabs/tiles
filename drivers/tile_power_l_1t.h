@@ -79,10 +79,12 @@
 
 /* v3.4.1: docs only. get_charge_status names the registers it reads (most
  *         faults are live STAT1 bits), 7 ADC channels, the pre-charge range,
- *         and ship mode is left only by applying SUPPLY+ (/MR is not routed). */
+ *         and ship mode is left only by applying SUPPLY+ (/MR is not routed).
+ * v3.5.0: battery presence. is_battery_present() and the non-blocking
+ *         battery_check_begin()/end() pair: pause charging, watch the BAT pin. */
 #define TILE_POWER_L_1T_VERSION_MAJOR  3
-#define TILE_POWER_L_1T_VERSION_MINOR  4
-#define TILE_POWER_L_1T_VERSION_PATCH  1
+#define TILE_POWER_L_1T_VERSION_MINOR  5
+#define TILE_POWER_L_1T_VERSION_PATCH  0
 
 TILES_CHECK_VERSION(1, 0);  /* requires tiles.h >= 1.0 */
 
@@ -759,5 +761,105 @@ void tile_power_l_1t_set_adc_comparator(tile_t* tile, uint8_t comp,
  * @return BQ25150_FLAG2_COMPn_ALARM bits that have tripped since last read.
  */
 uint8_t tile_power_l_1t_get_adc_comparators(tile_t* tile);
+
+/* ============================================================== */
+/* v3.5: battery presence                                          */
+/* ============================================================== */
+
+/*
+ * The BQ25150 has no battery-detect status, and the tile's TS pin is strapped
+ * (no thermistor to notice a missing pack). With SUPPLY+ present and no cell,
+ * the charger drives the bare BAT pin as if it were a full battery: `charging`
+ * (derived, see get_charge_status) reads 1 and STAT0 shows CV indefinitely.
+ * Measured on Power-L-1T-b, 2026-11-29 (ICHG 20 mA, ITERM 10 %): either the pin
+ * sits at VBATREG (4202 mV, ICHG ~3 mA, just above the 2 mA termination), or
+ * it cycles at ~2 Hz between VBATREG and ~3.3-3.5 V as the charger terminates
+ * and restarts. Which one depends on the board's warm-up; neither looks
+ * reliably different from a cell from the ADC alone.
+ *
+ * The check below pauses charging and watches the pin. With no cell it
+ * collapses: STAT1.BAT_UVLO (an analog comparator, independent of the ADC's
+ * refresh) tripped ~130 ms into the pause, and the ADC read 1.8-2.0 V by
+ * 300-600 ms. With a cell it holds at the cell's voltage. With no input power
+ * the question answers itself: the chip is answering on I2C, so it is running
+ * from a cell.
+ */
+
+/** Result of a battery-presence check. */
+typedef enum {
+    POWER_L_1T_BATTERY_UNKNOWN = 0,  /**< not decided: tile not ready, bus error, or VIN over-voltage */
+    POWER_L_1T_BATTERY_PRESENT = 1,  /**< a cell is connected */
+    POWER_L_1T_BATTERY_ABSENT  = 2,  /**< no cell: the BAT pin is bare */
+    POWER_L_1T_BATTERY_PENDING = 3,  /**< begin() paused charging; call end() after
+                                          POWER_L_1T_BATTERY_CHECK_MS */
+} power_l_1t_battery_t;
+
+/** Minimum time between check_begin() and check_end(): how long charging is
+ *  paused. A bare pin crossed the 2.6 V UVLO in 130-300 ms on the bench. */
+#define POWER_L_1T_BATTERY_CHECK_MS      1000u
+/** VBAT below this, with charging paused or disabled, also means no cell (the
+ *  backup to BAT_UVLO). A cell this flat is below any UVLO the driver can set
+ *  (2.2 V min). */
+#define POWER_L_1T_BATTERY_ABSENT_MV     2300u
+
+/** Caller-held state for the non-blocking check. Zero it before begin(). */
+typedef struct {
+    uint16_t vbat_before_mv;  /**< VBAT register when begin() paused charging (diagnostic only:
+                                   with no cell it can land anywhere in the ~2 Hz cycle) */
+    uint8_t  pending;         /**< 1 = charging is paused; end() must run */
+    uint8_t  uvlo_before;     /**< BAT_UVLO was already set before the pause, so it proves nothing */
+    uint8_t  unconfirmed;     /**< the pause write failed: end() restores but cannot decide */
+} power_l_1t_battery_check_t;
+
+/**
+ * @brief  Is a battery connected? Blocking (up to ~1 s).
+ *
+ * @studio expose category=tile name=is_battery_present returns=bool section=runtime
+ *
+ * Answers at once when it can (no VIN: the chip is running from a cell;
+ * charger already disabled: reads the pin, and treats a cell below UVLO as
+ * absent). Otherwise pauses charging for
+ * POWER_L_1T_BATTERY_CHECK_MS and checks whether the BAT pin collapses, then
+ * restores charging. Call it on events (boot, VIN plugged in), not every poll.
+ * Firmware that cannot block for 1 s uses the begin()/end() pair instead.
+ *
+ * @return 1 if a cell is connected, 0 if not (or if it could not be decided)
+ */
+uint8_t tile_power_l_1t_is_battery_present(tile_t* tile);
+
+/**
+ * @brief  Start a non-blocking battery-presence check.
+ *
+ * Returns PRESENT or ABSENT when it can decide without touching the charger.
+ * Otherwise it pauses charging, sets `chk->pending` and returns PENDING: call
+ * tile_power_l_1t_battery_check_end() no sooner than POWER_L_1T_BATTERY_CHECK_MS
+ * later. UNKNOWN means no decision and nothing was changed.
+ *
+ * If the caller disabled charging itself, the pin is read directly; leave it
+ * disabled for at least POWER_L_1T_BATTERY_CHECK_MS first, or a bare pin can
+ * still read high.
+ *
+ * @param  chk  Caller-held state, zeroed by the caller.
+ */
+power_l_1t_battery_t tile_power_l_1t_battery_check_begin(tile_t* tile,
+                                                         power_l_1t_battery_check_t *chk);
+
+/**
+ * @brief  Finish a check started by check_begin(): read the pin, restore charging.
+ *
+ * Does nothing and returns UNKNOWN unless `chk->pending` is set, so it is safe
+ * to call unconditionally. Decides from STAT1.BAT_UVLO (tripped during the
+ * pause means no cell), with the VBAT reading as a backup, then restores
+ * charging before returning. Does not block.
+ * If restoring fails (bus error), `chk->pending` stays set and the result is
+ * UNKNOWN: call end() again, because charging is still paused.
+ *
+ * With no cell, STAT1.BAT_UVLO reads set during the pause and for ~50 ms after.
+ *
+ * @param  chk  The state passed to check_begin().
+ * @return PRESENT, ABSENT, or UNKNOWN
+ */
+power_l_1t_battery_t tile_power_l_1t_battery_check_end(tile_t* tile,
+                                                       power_l_1t_battery_check_t *chk);
 
 #endif /* INC_TILE_POWER_L_1T_H_ */

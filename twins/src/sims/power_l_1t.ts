@@ -537,6 +537,13 @@ const sim: TileSim<State> = {
       const i = resolveInputs(state);
       return { scalar: i2cAlive(state, i) && chargeState(state, i) === CS_DONE ? 1 : 0 };
     },
+    // Battery presence (driver 3.5). The chip cannot see the cell: the driver
+    // pauses charging and watches the BAT pin collapse. The twin already knows.
+    // (The non-blocking check_begin/check_end pair is firmware-only, not a host.)
+    tile_power_l_1t_is_battery_present: ({ state }) => {
+      const i = resolveInputs(state);
+      return { scalar: i2cAlive(state, i) && batteryPresent(i) ? 1 : 0 };
+    },
 
     // ── power management ──
     // Arms EN_SHIP_MODE; the chip enters ship mode once VIN is gone.

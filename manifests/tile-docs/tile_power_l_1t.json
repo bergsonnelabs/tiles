@@ -1,6 +1,6 @@
 {
   "schema": "tile-docs/v1",
-  "source": "tiles@20ee3f3",
+  "source": "tiles@043fc1a",
   "file": "tile_power_l_1t.h",
   "brief": "Li-Ion charge controller driver for the Power.L.1T tile (rev b).",
   "description": "Embeds the Texas Instruments BQ25150, a single-cell Li-Ion charge\ncontroller with programmable 1.8 V LDO output and 12-bit ADC for\nbattery and system monitoring.\n\nKey specifications:\n  - Charge input:     3.4–5.5 V (VUVLO / VOVP), input limit 50–600 mA\n  - Battery voltage:  3.6–4.6 V regulation (programmable in 10 mV steps)\n  - LDO output:       V+ (pad 10), 1.8 V at power-on, 0.6–3.7 V\n                      programmable, 100 mA max (datasheet 7.3 ILDO)\n  - ADC:              12-bit, 7 input channels (IIN, PMID, ICHG, VIN,\n                      VBAT, TS, ADCIN)\n  - Charge current:   1.25–500 mA programmable\n  - No battery NTC:   TS is strapped to a fixed 5 kΩ (see below)\n\nTile wiring that matters to firmware (Power-L-1T-b schematic):\n  - I²C only answers on battery when LP (pad 2) is driven > 1.35 V; with\n    LP low (its 900 kΩ default) and no SUPPLY+, the chip is in low-power\n    mode with I²C and the ADC off. With SUPPLY+ present LP has no effect.\n  - GND (pad 1) is a SWITCHED ground: an SI8806 N-FET joins it to\n    BATT-/SUPPLY- (pads 6/9), its gate fed from V+ through 220 kΩ. SW\n    (pad 3) to ground, LDO disabled, PMID off or ship mode all open it.\n  - IMAX = 10 kΩ (no hardware charge-current cap below 500 mA).\n  - /CE, /MR, /PG and INT are not routed (/CE's internal pull-down keeps\n    charging enabled).\n\nDatasheet: https://www.bergsonne.io/tiles/power/l1t\nIC datasheet: https://www.ti.com/lit/ds/symlink/bq25150.pdf\n\n@studio tile label=Power.L.1T icon=☷\n\n\nDriver gaps (chip capabilities not exposed by this driver):\n\n@studio unsupported severity=advanced category=\"Battery NTC / JEITA\"\n  Hardware-gated (not a driver gap). The BQ25150 can pause or derate\n  charging from a battery thermistor on TS, but Power-L-1T-b straps TS to\n  a fixed 5 kΩ resistor (the datasheet's \"TS not used\" connection), which\n  reads a constant ~0.40 V: always the normal band. Battery temperature is\n  therefore NOT monitored; set_ts_* and set_ts_enabled have no practical\n  effect. The chip's die thermal foldback (80 °C) still applies.\n\n@studio unsupported severity=advanced category=\"MR button + INT pin handling\"\n  The chip's MR (push-button) and INT (interrupt) pins aren't\n  routed to tile pads on the current revision — nothing for a\n  Core GPIO to attach to. Closing this gap requires a tile\n  hardware revision that routes at least INT to a connector\n  pad. Until then, MASK0–3 / MRCTRL register writes have no\n  external effect.",
@@ -32,13 +32,13 @@
     },
     {
       "name": "TILE_POWER_L_1T_VERSION_MINOR",
-      "value": "4",
+      "value": "5",
       "description": "",
       "section": ""
     },
     {
       "name": "TILE_POWER_L_1T_VERSION_PATCH",
-      "value": "1",
+      "value": "0",
       "description": "",
       "section": ""
     },
@@ -100,6 +100,18 @@
       "name": "BQ25150_DEVICE_ID_DEFAULT",
       "value": "0x20",
       "description": "Expected DEVICE_ID register value.",
+      "section": ""
+    },
+    {
+      "name": "POWER_L_1T_BATTERY_CHECK_MS",
+      "value": "1000",
+      "description": "",
+      "section": ""
+    },
+    {
+      "name": "POWER_L_1T_BATTERY_ABSENT_MV",
+      "value": "2300",
+      "description": "",
       "section": ""
     }
   ],
@@ -221,6 +233,33 @@
           "description": "Pass-through load switch"
         }
       ]
+    },
+    {
+      "name": "power_l_1t_battery_t",
+      "brief": "Result of a battery-presence check.",
+      "description": "",
+      "members": [
+        {
+          "name": "POWER_L_1T_BATTERY_UNKNOWN",
+          "value": "0",
+          "description": "not decided: tile not ready, bus error, or VIN over-voltage"
+        },
+        {
+          "name": "POWER_L_1T_BATTERY_PRESENT",
+          "value": "1",
+          "description": "a cell is connected"
+        },
+        {
+          "name": "POWER_L_1T_BATTERY_ABSENT",
+          "value": "2",
+          "description": "no cell: the BAT pin is bare"
+        },
+        {
+          "name": "POWER_L_1T_BATTERY_PENDING",
+          "value": "3",
+          "description": ""
+        }
+      ]
     }
   ],
   "structs": [
@@ -245,6 +284,33 @@
           "type": "uint8_t",
           "name": "reserved",
           "description": "Placeholder — no options yet."
+        }
+      ]
+    },
+    {
+      "name": "power_l_1t_battery_check_t",
+      "brief": "Caller-held state for the non-blocking check. Zero it before begin().",
+      "description": "",
+      "fields": [
+        {
+          "type": "uint16_t",
+          "name": "vbat_before_mv",
+          "description": ""
+        },
+        {
+          "type": "uint8_t",
+          "name": "pending",
+          "description": "1 = charging is paused; end() must run"
+        },
+        {
+          "type": "uint8_t",
+          "name": "uvlo_before",
+          "description": "BAT_UVLO was already set before the pause, so it proves nothing"
+        },
+        {
+          "type": "uint8_t",
+          "name": "unconfirmed",
+          "description": "the pause write failed: end() restores but cannot decide"
         }
       ]
     }
@@ -798,10 +864,48 @@
       "brief": "Read (and clear) the ADC comparator alarm flags.",
       "description": "",
       "name": "tile_power_l_1t_get_adc_comparators"
+    },
+    {
+      "signature": "uint8_t tile_power_l_1t_is_battery_present(tile_t* tile)",
+      "params": [],
+      "notes": [],
+      "studio_exposed": true,
+      "studio_section": "runtime",
+      "return": "1 if a cell is connected, 0 if not (or if it could not be decided)",
+      "brief": "Is a battery connected? Blocking (up to ~1 s).",
+      "description": "Answers at once when it can (no VIN: the chip is running from a cell;\ncharger already disabled: reads the pin, and treats a cell below UVLO as\nabsent). Otherwise pauses charging for\nPOWER_L_1T_BATTERY_CHECK_MS and checks whether the BAT pin collapses, then\nrestores charging. Call it on events (boot, VIN plugged in), not every poll.\nFirmware that cannot block for 1 s uses the begin()/end() pair instead.",
+      "name": "tile_power_l_1t_is_battery_present"
+    },
+    {
+      "signature": "power_l_1t_battery_t tile_power_l_1t_battery_check_begin(tile_t* tile, power_l_1t_battery_check_t *chk)",
+      "params": [
+        {
+          "name": "chk",
+          "description": "Caller-held state, zeroed by the caller."
+        }
+      ],
+      "notes": [],
+      "brief": "Start a non-blocking battery-presence check.",
+      "description": "Returns PRESENT or ABSENT when it can decide without touching the charger.\nOtherwise it pauses charging, sets `chk->pending` and returns PENDING: call\ntile_power_l_1t_battery_check_end() no sooner than POWER_L_1T_BATTERY_CHECK_MS\nlater. UNKNOWN means no decision and nothing was changed.\n\nIf the caller disabled charging itself, the pin is read directly; leave it\ndisabled for at least POWER_L_1T_BATTERY_CHECK_MS first, or a bare pin can\nstill read high.",
+      "name": "tile_power_l_1t_battery_check_begin"
+    },
+    {
+      "signature": "power_l_1t_battery_t tile_power_l_1t_battery_check_end(tile_t* tile, power_l_1t_battery_check_t *chk)",
+      "params": [
+        {
+          "name": "chk",
+          "description": "The state passed to check_begin()."
+        }
+      ],
+      "notes": [],
+      "return": "PRESENT, ABSENT, or UNKNOWN",
+      "brief": "Finish a check started by check_begin(): read the pin, restore charging.",
+      "description": "Does nothing and returns UNKNOWN unless `chk->pending` is set, so it is safe\nto call unconditionally. Decides from STAT1.BAT_UVLO (tripped during the\npause means no cell), with the VBAT reading as a backup, then restores\ncharging before returning. Does not block.\nIf restoring fails (bus error), `chk->pending` stays set and the result is\nUNKNOWN: call end() again, because charging is still paused.\n\nWith no cell, STAT1.BAT_UVLO reads set during the pause and for ~50 ms after.",
+      "name": "tile_power_l_1t_battery_check_end"
     }
   ],
   "source_file": "tile_power_l_1t.h",
-  "version": "3.4.1",
+  "version": "3.5.0",
   "tile_family": "Power",
   "tile_name": "L.1T",
   "display_name": "Power.L.1T",
