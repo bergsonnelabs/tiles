@@ -2033,7 +2033,7 @@ def main():
             "definition": ROOT / "definitions/Sense-CAP-a.json",
             "prefix": "tile_sense_cap",
             "init": "tile_sense_cap_init",
-            "version": "1.0.1",
+            "version": "1.0.2",
         },
         {
             "path": ROOT / "drivers/tile_drive_a_2.h",

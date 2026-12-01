@@ -1,6 +1,6 @@
 {
   "schema": "studio-manifest/v1",
-  "source": "tiles@20ee3f3",
+  "source": "tiles@971de0c",
   "tile": "Sense.CAP",
   "palette": {
     "label": "Sense.CAP",
@@ -10,7 +10,7 @@
   "driver": {
     "prefix": "tile_sense_cap",
     "header": "tile_sense_cap.h",
-    "version": "1.0.1"
+    "version": "1.0.2"
   },
   "handle": {
     "type": "tile_t",
