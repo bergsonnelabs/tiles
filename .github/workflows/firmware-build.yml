@@ -59,6 +59,7 @@ jobs:
             'definitions/mCore-*'
             'tools/test_ble_contract.py'
             'tools/test_coregen_spi_cs.py'
+            'tools/test_coregen_tile_rev.py'
             'tools/test_core_flags.py'
             'tools/test_core_caps.py'
             'tests/val-watchdog/**'
@@ -216,6 +217,11 @@ jobs:
       # and every config coregen must refuse (shared pad, shared instance).
       - name: SPI chip-select tests
         run: python3 tools/test_coregen_spi_cs.py
+
+      # Tile hardware revisions (tiles[].rev): the definition coregen reads,
+      # and the warnings for a rev with no definition or no driver.
+      - name: Tile revision tests
+        run: python3 tools/test_coregen_tile_rev.py
 
       # coregen's CORE_USES_* project flags must be the ones SDK code and the
       # WAMR natives test, and templates must not define CORE_HAS_* (a port

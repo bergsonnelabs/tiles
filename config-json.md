@@ -448,11 +448,20 @@ spelling matters.
 | `cs_pad`   | string | **SPI only**    | pad number of this tile's chip-select (any free GPIO pad) |
 | `bus2`     | string | dual-bus tiles  | the tile's second bus, the other protocol from `bus` (I2C + SPI), configured by `pads` like `bus` |
 | `cs_id`    | int    | no (see below)  | a dual-bus tile's chip-select id on its SPI bus, 0-255 |
+| `rev`      | string | no (default newest) | the tile's hardware revision, e.g. `"c"` (see below) |
 
 Validation (each fails → exit): `tile` must be in `TILE_DRIVER_MAP`; `bus` must
 be a real configured interface; an SPI tile's `cs_pad` must resolve to a GPIO
 port/pin. coregen emits a per-tile handle like `tile_sense_i_6p6_i2c1_0` and
 adds the driver sources to the build.
+
+**Hardware revision.** `"rev": "c"` says which revision of the tile the project
+uses. coregen then reads that revision's definition (`Sense-I-9-c.json`) where
+it reads one (the I3C check, §7); without `rev` it reads the newest. A `rev` with
+no definition warns and falls back to the newest. A `rev` outside the revisions
+the tile's driver declares (`@studio tile ... revs=c`, published as the palette
+manifest's `driver.revs`) warns too, for example `Sense.I.9 rev d has no driver
+yet; tile_sense_i_9 supports rev c`, and the build goes ahead with that driver.
 
 **Several SPI tiles on one bus.** Give each tile its own `cs_pad` and its own
 `instance`, and they share SCK/MOSI/MISO:
@@ -790,6 +799,7 @@ bad config won't silently generate wrong code. Things that **exit**:
   `cs_pad` doesn't resolve or is another function's pad
 - SPI tiles on one bus sharing a `cs_pad` (or an `instance`, when the bus has
   several CS pads), or several tiles on a bus with one CS pad (§9)
+- a tile `rev` that is not revision letters (§9)
 - an invalid `bootloader` value
 
 Things that only **warn** (non-fatal):
@@ -798,6 +808,8 @@ Things that only **warn** (non-fatal):
 - an `interfaces` entry with no backing pads
 - a bootloader/USB request on a non-USB-capable core
 - `"i3c": true` on a bus coregen keeps on I2C (NOTE, with the reason; §7)
+- a tile `rev` with no definition (the newest is used), or one its driver
+  does not list as supported (§9)
 
 Things that are **silent** (no message):
 

@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_studio_manifest import (  # noqa: E402
     build_doc_entry,
     build_host_entry,
+    driver_revs,
     extract_signature,
     first_brief,
     load_bus_addresses,
@@ -36,7 +37,7 @@ from gen_studio_manifest import (  # noqa: E402
     parse_studio_tags,
     tile_usage,
 )
-from parse_driver_header import parse_file_header  # noqa: E402
+from parse_driver_header import parse_file_header, parse_tile_revs  # noqa: E402
 
 
 # ---- Console encoding ----------------------------------------------------
@@ -969,6 +970,48 @@ class TileUsage(unittest.TestCase):
             p = self._write(d, text)
             self.assertIsNone(tile_usage(p))
         self.assertNotIn("usage", parse_file_header(text))
+
+
+class DriverRevs(unittest.TestCase):
+    """`revs=` on `@studio tile` -> `driver.revs` (palette) and `revs` (docs)."""
+
+    HEADER = """/**
+ * @file   tile_demo_x.h
+ * @brief  Demo tile.
+ *
+ * @studio tile label=Demo.X icon=x revs=c,d
+ */
+#ifndef X
+#define X
+#endif
+"""
+
+    def test_listed(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "tile_demo_x.h"
+            p.write_text(self.HEADER)
+            self.assertEqual(driver_revs(p), ["c", "d"])
+        self.assertEqual(parse_file_header(self.HEADER).get("revs"), ["c", "d"])
+
+    def test_absent(self):
+        text = self.HEADER.replace(" revs=c,d", "")
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "tile_demo_x.h"
+            p.write_text(text)
+            self.assertIsNone(driver_revs(p))
+        self.assertNotIn("revs", parse_file_header(text))
+
+    def test_malformed(self):
+        for bad in ("revs=", "revs=C", "revs=c,,d", "revs=c;d"):
+            with self.assertRaises(ValueError, msg=bad):
+                parse_tile_revs([f"@studio tile label=Demo.X {bad}"])
+
+    def test_shipped_driver(self):
+        root = Path(__file__).resolve().parent.parent
+        self.assertEqual(driver_revs(root / "drivers/tile_sense_i_9.h"), ["c"])
+        manifest = json.loads((root / "manifests/tile_sense_i_9.json").read_text())
+        self.assertEqual(manifest["driver"]["revs"], ["c"])
+        self.assertNotIn("revs", manifest["palette"])
 
 
 if __name__ == "__main__":

@@ -32,7 +32,7 @@ Declares this header as a Studio category. Required on every `sdk/core/core_*.h`
 
 A header may declare at most one `@studio category`. A second declaration with different attributes is a warning and is ignored.
 
-### `@studio tile [label=<str>] [icon=<glyph>]` — tile drivers
+### `@studio tile [label=<str>] [icon=<glyph>] [revs=<rev,...>]` — tile drivers
 
 The tile-driver counterpart. Goes at the top of `drivers/tile_*.h`.
 
@@ -46,6 +46,11 @@ The tile-driver counterpart. Goes at the top of `drivers/tile_*.h`.
 
 - `label=`: palette name (default: file stem, e.g. `tile_sense_mic`).
 - `icon=`: single glyph (default: empty).
+- `revs=`: the tile hardware revisions the driver supports, comma-separated
+  (`revs=c`, `revs=c,d`). Published as `driver.revs` in the palette manifest
+  and `revs` in the docs manifest; Studio's revision picker reads it, and
+  coregen warns when a project's `tiles[].rev` is outside it. Absent means
+  the driver makes no claim.
 
 Each tile driver must have exactly one `@studio tile`.
 

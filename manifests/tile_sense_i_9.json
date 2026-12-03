@@ -1,6 +1,6 @@
 {
   "schema": "studio-manifest/v1",
-  "source": "tiles@20ee3f3",
+  "source": "tiles@4738c1c",
   "tile": "Sense.I.9",
   "palette": {
     "label": "Sense.I.9",
@@ -9,7 +9,10 @@
   "driver": {
     "prefix": "tile_sense_i_9",
     "header": "tile_sense_i_9.h",
-    "version": "3.3.0"
+    "version": "3.3.0",
+    "revs": [
+      "c"
+    ]
   },
   "handle": {
     "type": "tile_t",
