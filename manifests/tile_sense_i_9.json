@@ -1,6 +1,6 @@
 {
   "schema": "studio-manifest/v1",
-  "source": "tiles@4738c1c",
+  "source": "tiles@d29aa95",
   "tile": "Sense.I.9",
   "palette": {
     "label": "Sense.I.9",
@@ -904,11 +904,11 @@
   "bus_addresses": {
     "I2C": [
       {
-        "address": "0x68"
-      },
-      {
         "address": "0x69",
         "is_default": true
+      },
+      {
+        "address": "0x68"
       }
     ]
   }
