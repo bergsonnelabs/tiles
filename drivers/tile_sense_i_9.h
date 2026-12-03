@@ -21,7 +21,7 @@
  *
  * Datasheet: https://www.bergsonne.io/tiles/sense/i9
  *
- * @studio tile label=Sense.I.9 icon=⊙
+ * @studio tile label=Sense.I.9 icon=⊙ revs=c
  *
  * No Studio events: the driver has no process() / on_event() (the tile is
  * retiring, so none will be added). Poll get_int_status() or

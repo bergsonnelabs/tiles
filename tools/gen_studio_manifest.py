@@ -10,6 +10,11 @@ service. Produces one merged core manifest and one manifest per tile driver.
 
     @studio expose category=<str> icon=<glyph> name=<dsl_name> [availability=Core.X,Core.Y]
 
+A tile driver's file-level block names its palette entry, optionally with
+the tile revisions the driver supports (emitted as `driver.revs`):
+
+    @studio tile label=<Tile> icon=<glyph> [revs=c,d]
+
 Param syntax (each `@param` line):
 
     @param <cname> [{dsl_type}] [[min..max]] [unit] <description>
@@ -298,6 +303,19 @@ def tile_usage(path):
     string. Emitted as the palette manifest's top-level `usage` field.
     """
     return parse_file_header(Path(path).read_text()).get("usage")
+
+
+def driver_revs(path):
+    """The tile revisions the driver supports (`revs=` on its `@studio tile`
+    line), or None when it declares none. Parsed by parse_driver_header, like
+    tile_usage, so the docs and palette manifests agree. Emitted as the palette
+    manifest's `driver.revs`; Studio's revision picker and coregen read it.
+    """
+    try:
+        return parse_file_header(Path(path).read_text()).get("revs")
+    except ValueError as e:
+        print(f"error: {Path(path).name}: {e}", file=sys.stderr)
+        sys.exit(1)
 
 
 def parse_studio_tags(lines):
@@ -2139,12 +2157,18 @@ def main():
         usage = tile_usage(t["path"])
         if usage:
             manifest["usage"] = usage
+        driver = {
+            "prefix": t["prefix"],
+            "header": t["path"].name,
+            "version": t["version"],
+        }
+        # The tile revisions the driver supports (`revs=` on `@studio tile`),
+        # only when the header declares them.
+        revs = driver_revs(t["path"])
+        if revs:
+            driver["revs"] = revs
         manifest.update({
-            "driver": {
-                "prefix": t["prefix"],
-                "header": t["path"].name,
-                "version": t["version"],
-            },
+            "driver": driver,
             "handle": {"type": "tile_t", "init": t["init"]},
             "hosts": hosts,
             "events": events,

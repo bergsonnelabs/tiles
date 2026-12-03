@@ -1115,10 +1115,10 @@ def definition_dirs(tile_path=None):
     return out
 
 
-def _tile_definition(defs_dirs, tile_type):
-    """The newest-revision <Family>-<Name>-<rev>.json for a tile name such as
+def _tile_definition_files(defs_dirs, tile_type):
+    """{rev: path} for every <Family>-<Name>-<rev>.json of a tile name such as
     "Sense.I.6P6", across `defs_dirs` (a directory or a list; the first one
-    holding a given file wins), or None."""
+    holding a given file wins)."""
     if isinstance(defs_dirs, str):
         defs_dirs = [defs_dirs]
     stem = tile_type.replace(".", "-")
@@ -1129,12 +1129,101 @@ def _tile_definition(defs_dirs, tile_type):
         except OSError:
             continue
         for n in names:
-            if re.match(re.escape(stem) + r'-[a-z]+\.json$', n):
-                found.setdefault(n, os.path.join(d, n))
+            m = re.match(re.escape(stem) + r'-([a-z]+)\.json$', n)
+            if m:
+                found.setdefault(m.group(1), os.path.join(d, n))
+    return found
+
+
+def _newest_rev(revs):
+    """The latest of some revision letters ("c" before "d", "z" before "aa")."""
+    return max(revs, key=lambda r: (len(r), r))
+
+
+def _tile_rev(tile_entry):
+    """The hardware revision a project's tile entry names ("rev": "c"),
+    lowercased, or None when it names none."""
+    rev = tile_entry.get("rev")
+    if rev in (None, ""):
+        return None
+    return str(rev).strip().lower()
+
+
+def _tile_definition(defs_dirs, tile_type, rev=None):
+    """The <Family>-<Name>-<rev>.json for a tile name such as "Sense.I.6P6",
+    across `defs_dirs` (see _tile_definition_files), or None. `rev` (a
+    project's tiles[].rev) picks that revision when it has a definition;
+    otherwise the newest revision is used, as validate_tile_revs warns."""
+    found = _tile_definition_files(defs_dirs, tile_type)
     if not found:
         return None
-    with open(found[sorted(found)[-1]], encoding="utf-8") as f:
+    path = found.get(rev) if rev else None
+    if path is None:
+        path = found[_newest_rev(found)]
+    with open(path, encoding="utf-8") as f:
         return json.load(f)
+
+
+def driver_revs(driver):
+    """The tile revisions a driver supports: `revs=` on the `@studio tile`
+    line of its header (drivers/ or, for an overlay driver, its "dir"), the
+    same tag gen_studio_manifest emits as `driver.revs`. None when the header
+    declares none or cannot be read: the driver then makes no claim."""
+    d = driver.get("dir") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "drivers")
+    try:
+        with open(os.path.join(d, driver["header"]), encoding="utf-8") as f:
+            text = f.read()
+    except (OSError, KeyError):
+        return None
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    try:
+        import parse_driver_header as pdh
+    finally:
+        sys.path.pop(0)
+    return pdh.parse_file_header(text).get("revs")
+
+
+def validate_tile_revs(config, defs_dirs):
+    """Check tiles[].rev, the hardware revision a project names for a tile.
+    Returns (warnings, errors).
+
+    A rev that is not revision letters is an error. A rev with no definition
+    in `defs_dirs` is a warning, and coregen uses the newest definition it
+    has (the build can still be right: only the I3C check reads it). A rev
+    outside the revisions the tile's driver declares (`@studio tile ...
+    revs=`) is a warning too: the build goes ahead with that driver.
+    """
+    warnings = []
+    errors = []
+    driver_map = tile_driver_map()
+    for t in config.get("tiles", []) or []:
+        rev = _tile_rev(t)
+        if rev is None:
+            continue
+        ttype = _tile_type(t)
+        if not re.fullmatch(r'[a-z]+', rev):
+            errors.append(f"Tile '{ttype}' instance {t.get('instance', 0)}: rev {t.get('rev')!r} "
+                          f"is not a revision letter (such as \"c\")")
+            continue
+        found = _tile_definition_files(defs_dirs, ttype)
+        if found and rev not in found:
+            have = ", ".join(sorted(found, key=lambda r: (len(r), r)))
+            warnings.append(f"{ttype} rev {rev} has no definition (have rev {have}); "
+                            f"using rev {_newest_rev(found)}")
+        elif not found:
+            warnings.append(f"{ttype} rev {rev} has no definition (none for any revision)")
+        driver = driver_map.get(ttype)
+        if driver is None:
+            continue       # build_tiles_config reports the unknown tile
+        try:
+            supported = driver_revs(driver)
+        except ValueError as e:
+            warnings.append(f"{driver['header']}: {e}")
+            continue
+        if supported and rev not in supported:
+            warnings.append(f"{ttype} rev {rev} has no driver yet; {driver['source']} "
+                            f"supports rev {', '.join(supported)}")
+    return warnings, errors
 
 
 def _tile_speaks_i3c(defn):
@@ -1195,7 +1284,7 @@ def resolve_i3c_buses(config, pad_map, mcu, defs_dirs):
             if is_dual_bus(t):
                 blockers.append(f"{ttype} uses two buses (core_tiles_pal2 needs I2C)")
                 continue
-            defn = _tile_definition(defs_dirs, ttype)
+            defn = _tile_definition(defs_dirs, ttype, _tile_rev(t))
             if defn is None:
                 blockers.append(f"{ttype} has no definition to check")
                 continue
@@ -2067,6 +2156,11 @@ def generate(tile_path, output_dir, config_path=None, port=None, status_path=Non
         # Validate pin/interface/clock assignments
         warnings, errors = validate_project_config(project, tile, pad_map, mcu)
         errors = cs_errors + errors
+
+        # Tile hardware revisions (tiles[].rev): a definition and a driver for each.
+        rev_warnings, rev_errors = validate_tile_revs(project, definition_dirs(tile_path))
+        warnings += rev_warnings
+        errors += rev_errors
 
         # BLE contract: declared services/characteristics -> generated GATT.
         # Parsed alongside the other validation so a malformed contract fails

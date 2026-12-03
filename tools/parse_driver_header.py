@@ -7,6 +7,8 @@ Extracts from Doxygen-style comments:
   - Defines (I2C addresses, register map, constants)
   - Enums with member descriptions
   - Function declarations with @brief, @param, @return, @note
+  - File-level @studio tags: `tile` (with an optional `revs=c,d`, the tile
+    revisions the driver supports), `usage`, `event`, `unsupported`
 
 Usage:
     python3 parse_driver_header.py /path/to/tile_drive_h.h
@@ -76,6 +78,36 @@ def parse_usage(body):
         if len(text) >= 2 and text[0] == '"' and text[-1] == '"':
             text = text[1:-1].strip()
         return text or None
+    return None
+
+
+def parse_tile_revs(body):
+    """`revs=` on the `@studio tile` line: the tile hardware revisions the
+    driver supports, as a list of lowercase revision letters:
+
+        @studio tile label=Sense.I.9 icon=⊙ revs=c
+        @studio tile label=Demo.X icon=x revs=c,d
+
+    Returns None when the tag has no `revs=` (the driver makes no claim, and
+    tools treat it as supporting every revision). Raises ValueError for a
+    value that is not comma-separated revision letters, so a typo fails the
+    generators instead of vanishing. Emitted as `revs` in the docs manifest
+    and `driver.revs` in the Studio palette manifest; coregen warns when a
+    project picks a revision outside it.
+    """
+    for line in body:
+        m = re.match(r'@studio\s+tile\b(.*)', line.strip())
+        if not m:
+            continue
+        rm = re.search(r'(?:^|\s)revs=(\S*)', m.group(1))
+        if not rm:
+            return None
+        raw = rm.group(1).strip('"')
+        revs = [r.strip() for r in raw.split(',')]
+        if not revs or not all(re.fullmatch(r'[a-z]+', r) for r in revs):
+            raise ValueError(f"@studio tile revs={raw!r}: expected revision letters "
+                             f"separated by commas, such as revs=c or revs=c,d")
+        return revs
     return None
 
 
@@ -170,6 +202,12 @@ def parse_file_header(text):
     # and to render the exposed/internal function split. Absent on
     # drivers that haven't been annotated yet (most tiles, as of A4d-3).
     header['studio_ready'] = any('@studio tile' in line for line in body)
+
+    # @studio tile ... revs=c,d: the tile revisions this driver supports.
+    # Absent when the tag carries none.
+    revs = parse_tile_revs(body)
+    if revs:
+        header['revs'] = revs
 
     # @studio usage — top-level `usage` string in both the docs manifest
     # (here) and the Studio palette manifest (gen_studio_manifest reads it
