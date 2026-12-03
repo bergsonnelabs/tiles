@@ -395,11 +395,11 @@
         ],
         "addresses": [
           {
-            "address": "0x68"
-          },
-          {
             "address": "0x69",
             "is_default": true
+          },
+          {
+            "address": "0x68"
           }
         ],
         "data_bits": [
