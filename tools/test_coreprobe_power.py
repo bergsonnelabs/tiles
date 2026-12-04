@@ -59,6 +59,17 @@ class TestDecide(unittest.TestCase):
     def test_charger_input_on_an_unpowered_board_is_the_plain_supply(self):
         self.assertEqual(decide(8, "5v", charger_input=True), ("5v", None))
 
+    def test_charger_input_wakes_a_battery_board_held_off_in_the_dock(self):
+        # Cell leakage onto SWDIO while the unpowered probe holds SW low.
+        for mv in (300, 469, 1399):
+            self.assertEqual(decide(mv, "5v", charger_input=True), ("5v", None))
+
+    def test_held_off_leakage_without_the_opt_in_still_refuses(self):
+        with self.assertRaises(PowerError):
+            decide(469, "5v")
+        with self.assertRaises(PowerError):
+            decide(469, "off", charger_input=True)
+
     def test_self_powered_level_comes_from_the_sense(self):
         self.assertEqual(decide(3295, None), (None, "3v3"))
 
