@@ -130,6 +130,13 @@ def decide(sensed_mv, declared_power, charger_input=False):
         # the opt-in a battery-backed board would sense as self-powered, the
         # probe would supply nothing, and the cell would run flat mid-session
         # (2026-10-11). The logic level is already readable.
+        if cls == "anomalous" and sensed_mv < ONE_V8[0]:
+            # Below any logic rail: the board is OFF but its cell leaks onto
+            # SWDIO. An unpowered probe holds Power.L.1T's SW low, so a battery
+            # board docked before the 5 V is on sits here (216-471 mV seen on
+            # ARv3 rings, 2026-12-04). Feeding the charger input is what wakes
+            # it; supply it like an absent board and wait for the rail.
+            return "5v", None
         if cls == "anomalous":
             raise PowerError(
                 f"Target VIO reads {sensed_mv} mV, which is neither 1V8 nor 3V3; "
