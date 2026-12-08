@@ -52,7 +52,7 @@
  * (CORE_SCOPE_ENABLED=0), turns every call into nothing; core_control_value()
  * then reads 0 and core_control_changed() never fires.
  *
- * @studio category scope label=Core.Control icon=🎛
+ * @studio category control label=Core.Control icon=🎛
  *
  * @studio coverage
  *   id:    control
@@ -91,6 +91,13 @@ typedef void (*core_control_cb_t)(uint8_t id, int32_t value);
 #if CORE_CONTROL_ENABLED && CORE_SCOPE_ENABLED
 
 /**
+ * @brief  Start the module. Optional: the first declaration does it. Call it
+ *         before core_ble_init() on a radio Core when the declarations come
+ *         later, so Studio Control joins the GATT table.
+ */
+void core_control_init(void);
+
+/**
  * @brief  Declare a control. Prefer the button/toggle/slider wrappers.
  * @param  id     Your number for it, [0..255], unique in the program.
  * @param  kind   Widget kind.
@@ -105,35 +112,73 @@ typedef void (*core_control_cb_t)(uint8_t id, int32_t value);
 int core_control_add(uint8_t id, core_control_kind_t kind, const char *name, int32_t min,
                      int32_t max, int32_t step, int32_t value);
 
-/** A momentary button: reads 1 while held in Studio. */
-static inline int core_control_button(uint8_t id, const char *name)
-{
-    return core_control_add(id, CORE_CONTROL_BUTTON, name, 0, 1, 1, 0);
-}
+/**
+ * Add a momentary button to Studio's Controls pane. It reads 1 while held,
+ * 0 otherwise. Declare once, at startup, then read it with value(id) or
+ * catch each press with changed(id).
+ * @studio expose category=control icon=🎛 name=button
+ * @studio twin partial
+ * @param id [0..255] Your number for this control, unique in the program.
+ * @param name Label shown in Studio.
+ * @return 0, or -1 if the id is taken or there is no room.
+ */
+int core_control_button(uint8_t id, const char *name);
 
-/** An on/off switch. */
-static inline int core_control_toggle(uint8_t id, const char *name, int32_t on)
-{
-    return core_control_add(id, CORE_CONTROL_TOGGLE, name, 0, 1, 1, on ? 1 : 0);
-}
+/**
+ * Add an on/off switch to Studio's Controls pane. Declare once, at startup;
+ * value(id) reads 1 while it is on.
+ * @studio expose category=control name=toggle
+ * @studio twin partial
+ * @param id [0..255] Your number for this control, unique in the program.
+ * @param name Label shown in Studio.
+ * @param on {bool} Starting state.
+ * @return 0, or -1 if the id is taken or there is no room.
+ */
+int core_control_toggle(uint8_t id, const char *name, int32_t on);
 
-/** A slider with detents every `step` from `min` to `max`. */
-static inline int core_control_slider(uint8_t id, const char *name, int32_t min, int32_t max,
-                                      int32_t step, int32_t value)
-{
-    return core_control_add(id, CORE_CONTROL_SLIDER, name, min, max, step, value);
-}
+/**
+ * Add a slider with detents to Studio's Controls pane: whole steps of
+ * `step` from `min` to `max`. Declare once, at startup; value(id) reads the
+ * current position.
+ * @studio expose category=control name=slider
+ * @studio twin partial
+ * @param id [0..255] Your number for this control, unique in the program.
+ * @param name Label shown in Studio.
+ * @param min Lowest value.
+ * @param max Highest value.
+ * @param step [1..1000000] Detent spacing.
+ * @param value Starting value (snapped to a detent).
+ * @return 0, or -1 if the id is taken, the range is empty or there is no room.
+ */
+int core_control_slider(uint8_t id, const char *name, int32_t min, int32_t max, int32_t step,
+                        int32_t value);
 
-/** @return The control's current value (0 for an unknown id). */
+/**
+ * Current value of a control: 1 / 0 for a button (held) or toggle (on), the
+ * position for a slider. 0 for an id that was never declared.
+ * @studio expose category=control name=value returns=int
+ * @studio twin partial
+ * @param id [0..255] The control's id.
+ */
 int32_t core_control_value(uint8_t id);
 
 /**
- * @brief  Did Studio change this control since the last call? Clears the flag.
- * @return 1 once per change, else 0. For polling a button press as an event.
+ * Did Studio change this control since the last check? True once per
+ * change, then false until the next one. Use it to act on each button press.
+ * @studio expose category=control name=changed returns=bool
+ * @studio twin partial
+ * @param id [0..255] The control's id.
  */
 int core_control_changed(uint8_t id);
 
-/** @brief  Change a control from the program; Studio is told. Clamped like a set. */
+/**
+ * Change a control from the program (clamped like a change from Studio);
+ * Studio's Controls pane shows the new value.
+ * @studio expose category=control name=set
+ * @studio twin partial
+ * @param id [0..255] The control's id.
+ * @param value New value.
+ */
 void core_control_set(uint8_t id, int32_t value);
 
 /** @brief  Run `cb` for each change Studio makes. NULL removes it. */
@@ -146,6 +191,7 @@ static inline void core_control_update(void) { core_scope_pump(); }
 
 static inline int core_control_off_(void) { return 0; }
 
+#define core_control_init()                             ((void)0)
 #define core_control_add(id, kind, name, mn, mx, st, v) core_control_off_()
 #define core_control_button(id, name)                   core_control_off_()
 #define core_control_toggle(id, name, on)               core_control_off_()

@@ -243,7 +243,7 @@ static void ble_attach(uint16_t svc)
 void core_control_receive_(const uint8_t *data, uint16_t len) { take_all(data, len); }
 #endif
 
-static void init(void)
+void core_control_init(void)
 {
     if (s_inited) return;
     s_inited = 1;
@@ -261,7 +261,7 @@ static void init(void)
 int core_control_add(uint8_t id, core_control_kind_t kind, const char *name, int32_t min,
                      int32_t max, int32_t step, int32_t value)
 {
-    init();
+    core_control_init();
     if (!name || (unsigned)kind > CORE_CONTROL_SLIDER || find(id)) return -1;
     if (s_count >= CORE_CONTROL_MAX) return -1;
     if (kind == CORE_CONTROL_SLIDER && (step <= 0 || min == max)) return -1;
@@ -282,6 +282,22 @@ int core_control_add(uint8_t id, core_control_kind_t kind, const char *name, int
     s_payload = len;
     relayout();
     return 0;
+}
+
+int core_control_button(uint8_t id, const char *name)
+{
+    return core_control_add(id, CORE_CONTROL_BUTTON, name, 0, 1, 1, 0);
+}
+
+int core_control_toggle(uint8_t id, const char *name, int32_t on)
+{
+    return core_control_add(id, CORE_CONTROL_TOGGLE, name, 0, 1, 1, on ? 1 : 0);
+}
+
+int core_control_slider(uint8_t id, const char *name, int32_t min, int32_t max, int32_t step,
+                        int32_t value)
+{
+    return core_control_add(id, CORE_CONTROL_SLIDER, name, min, max, step, value);
 }
 
 int32_t core_control_value(uint8_t id)

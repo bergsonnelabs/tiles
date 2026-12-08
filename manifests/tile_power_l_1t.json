@@ -1,6 +1,6 @@
 {
   "schema": "studio-manifest/v1",
-  "source": "tiles@043fc1a",
+  "source": "tiles@3af7eb5",
   "tile": "Power.L.1T",
   "palette": {
     "label": "Power.L.1T",

@@ -1,6 +1,6 @@
 {
   "schema": "studio-manifest/v1",
-  "source": "tiles@cf41c62",
+  "source": "tiles@3af7eb5",
   "tile": "Display.RGBW",
   "palette": {
     "label": "Display.RGBW",

@@ -1,6 +1,6 @@
 {
   "schema": "studio-manifest/v1",
-  "source": "tiles@d29aa95",
+  "source": "tiles@3af7eb5",
   "tile": "Sense.I.9",
   "palette": {
     "label": "Sense.I.9",

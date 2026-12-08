@@ -1,0 +1,287 @@
+{
+  "schema": "studio-sdk-docs/v2",
+  "source": "tiles@3af7eb5",
+  "category": "control",
+  "label": "Core.Control",
+  "icon": "🎛",
+  "header": "core_control.h",
+  "headers": {
+    "core": "core_control.h"
+  },
+  "functions": [
+    {
+      "name": "core_control_init",
+      "signature": "core_control_init(void)",
+      "returns": "void",
+      "brief": "Start the module. Optional: the first declaration does it. Call it before core_ble_init() on a radio Core when the declarations come later, so Studio Control joins the GATT table.",
+      "params": [],
+      "studio_exposed": false,
+      "layer": "core"
+    },
+    {
+      "name": "core_control_add",
+      "signature": "core_control_add(uint8_t id, core_control_kind_t kind, const char * name, int32_t min, int32_t max, int32_t step, int32_t value)",
+      "returns": "int",
+      "brief": "Declare a control. Prefer the button/toggle/slider wrappers.",
+      "params": [
+        {
+          "name": "id",
+          "ctype": "uint8_t",
+          "description": "Your number for it, [0..255], unique in the program."
+        },
+        {
+          "name": "kind",
+          "ctype": "core_control_kind_t",
+          "description": "Widget kind."
+        },
+        {
+          "name": "name",
+          "ctype": "const char *",
+          "description": "Label in Studio. Not copied (a string literal)."
+        },
+        {
+          "name": "min",
+          "ctype": "int32_t",
+          "description": "Lowest value (slider)."
+        },
+        {
+          "name": "max",
+          "ctype": "int32_t",
+          "description": "Highest value (slider)."
+        },
+        {
+          "name": "step",
+          "ctype": "int32_t",
+          "description": "Detent spacing (slider), > 0."
+        },
+        {
+          "name": "value",
+          "ctype": "int32_t",
+          "description": "Starting value."
+        }
+      ],
+      "studio_exposed": false,
+      "return_desc": "0, or -1 when the table or the announcement frame is full, or the id is taken.",
+      "layer": "core"
+    },
+    {
+      "name": "core_control_button",
+      "signature": "core_control_button(uint8_t id, const char * name)",
+      "returns": "int",
+      "brief": "Add a momentary button to Studio's Controls pane. It reads 1 while held, 0 otherwise. Declare once, at startup, then read it with value(id) or catch each press with changed(id).",
+      "params": [
+        {
+          "name": "id",
+          "ctype": "uint8_t",
+          "range": [
+            0,
+            255
+          ],
+          "description": "Your number for this control, unique in the program."
+        },
+        {
+          "name": "name",
+          "ctype": "const char *",
+          "description": "Label shown in Studio."
+        }
+      ],
+      "studio_exposed": true,
+      "return_desc": "0, or -1 if the id is taken or there is no room.",
+      "layer": "core"
+    },
+    {
+      "name": "core_control_toggle",
+      "signature": "core_control_toggle(uint8_t id, const char * name, int32_t on)",
+      "returns": "int",
+      "brief": "Add an on/off switch to Studio's Controls pane. Declare once, at startup; value(id) reads 1 while it is on.",
+      "params": [
+        {
+          "name": "id",
+          "ctype": "uint8_t",
+          "range": [
+            0,
+            255
+          ],
+          "description": "Your number for this control, unique in the program."
+        },
+        {
+          "name": "name",
+          "ctype": "const char *",
+          "description": "Label shown in Studio."
+        },
+        {
+          "name": "on",
+          "ctype": "int32_t",
+          "description": "Starting state."
+        }
+      ],
+      "studio_exposed": true,
+      "return_desc": "0, or -1 if the id is taken or there is no room.",
+      "layer": "core"
+    },
+    {
+      "name": "core_control_slider",
+      "signature": "core_control_slider(uint8_t id, const char * name, int32_t min, int32_t max, int32_t step, int32_t value)",
+      "returns": "int",
+      "brief": "Add a slider with detents to Studio's Controls pane: whole steps of `step` from `min` to `max`. Declare once, at startup; value(id) reads the current position.",
+      "params": [
+        {
+          "name": "id",
+          "ctype": "uint8_t",
+          "range": [
+            0,
+            255
+          ],
+          "description": "Your number for this control, unique in the program."
+        },
+        {
+          "name": "name",
+          "ctype": "const char *",
+          "description": "Label shown in Studio."
+        },
+        {
+          "name": "min",
+          "ctype": "int32_t",
+          "description": "Lowest value."
+        },
+        {
+          "name": "max",
+          "ctype": "int32_t",
+          "description": "Highest value."
+        },
+        {
+          "name": "step",
+          "ctype": "int32_t",
+          "range": [
+            1,
+            1000000
+          ],
+          "description": "Detent spacing."
+        },
+        {
+          "name": "value",
+          "ctype": "int32_t",
+          "description": "Starting value (snapped to a detent)."
+        }
+      ],
+      "studio_exposed": true,
+      "return_desc": "0, or -1 if the id is taken, the range is empty or there is no room.",
+      "layer": "core"
+    },
+    {
+      "name": "core_control_value",
+      "signature": "core_control_value(uint8_t id)",
+      "returns": "int32_t",
+      "brief": "Current value of a control: 1 / 0 for a button (held) or toggle (on), the position for a slider. 0 for an id that was never declared.",
+      "params": [
+        {
+          "name": "id",
+          "ctype": "uint8_t",
+          "range": [
+            0,
+            255
+          ],
+          "description": "The control's id."
+        }
+      ],
+      "studio_exposed": true,
+      "layer": "core"
+    },
+    {
+      "name": "core_control_changed",
+      "signature": "core_control_changed(uint8_t id)",
+      "returns": "int",
+      "brief": "Did Studio change this control since the last check? True once per change, then false until the next one. Use it to act on each button press.",
+      "params": [
+        {
+          "name": "id",
+          "ctype": "uint8_t",
+          "range": [
+            0,
+            255
+          ],
+          "description": "The control's id."
+        }
+      ],
+      "studio_exposed": true,
+      "layer": "core"
+    },
+    {
+      "name": "core_control_set",
+      "signature": "core_control_set(uint8_t id, int32_t value)",
+      "returns": "void",
+      "brief": "Change a control from the program (clamped like a change from Studio); Studio's Controls pane shows the new value.",
+      "params": [
+        {
+          "name": "id",
+          "ctype": "uint8_t",
+          "range": [
+            0,
+            255
+          ],
+          "description": "The control's id."
+        },
+        {
+          "name": "value",
+          "ctype": "int32_t",
+          "description": "New value."
+        }
+      ],
+      "studio_exposed": true,
+      "layer": "core"
+    },
+    {
+      "name": "core_control_on_change",
+      "signature": "core_control_on_change(core_control_cb_t cb)",
+      "returns": "void",
+      "brief": "Run `cb` for each change Studio makes. NULL removes it.",
+      "params": [
+        {
+          "name": "cb",
+          "ctype": "core_control_cb_t"
+        }
+      ],
+      "studio_exposed": false,
+      "layer": "core"
+    },
+    {
+      "name": "core_control_update",
+      "signature": "core_control_update(void)",
+      "returns": "void",
+      "brief": "Apply what Studio sent and announce the controls. = core_scope_pump().",
+      "params": [],
+      "studio_exposed": false,
+      "layer": "core"
+    }
+  ],
+  "types": [
+    {
+      "name": "core_control_kind_t",
+      "kind": "enum",
+      "brief": "Widget kinds — the wire codes of docs/scope-protocol.md.",
+      "members": [
+        {
+          "name": "CORE_CONTROL_BUTTON",
+          "value": "0",
+          "description": "momentary: 1 while held, 0 on release"
+        },
+        {
+          "name": "CORE_CONTROL_TOGGLE",
+          "value": "1",
+          "description": "0 / 1"
+        },
+        {
+          "name": "CORE_CONTROL_SLIDER",
+          "value": "2",
+          "description": "min..max in steps"
+        }
+      ]
+    },
+    {
+      "name": "core_control_cb_t",
+      "kind": "callback",
+      "brief": "Called from the main loop (inside update/pump) when Studio changed a control.",
+      "decl": "typedef void (*core_control_cb_t)(uint8_t id, int32_t value);"
+    }
+  ]
+}

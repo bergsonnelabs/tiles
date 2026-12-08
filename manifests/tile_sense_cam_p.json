@@ -1,6 +1,6 @@
 {
   "schema": "studio-manifest/v1",
-  "source": "tiles@91a1e56",
+  "source": "tiles@3af7eb5",
   "tile": "Sense.CAM.P",
   "palette": {
     "label": "Sense.CAM.P",
