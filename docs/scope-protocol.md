@@ -8,7 +8,8 @@ describes itself, so a host needs no project file, no ELF and no setup.
 - Reference decoder: `tools/scope_decode.py`. Every other decoder (Studio's
   `scopeProtocol.ts`, MATLAB, Swift, …) should agree with it on the example
   frames at the bottom of this page.
-- Tested end to end on the host by `tools/test_core_scope.py`.
+- Tested end to end on the host by `tools/test_core_scope.py` and, for
+  Controls, `tools/test_core_control.py`.
 
 All integers are little-endian. Floats are IEEE-754 binary32.
 
@@ -117,6 +118,40 @@ it in this mode — `n` is exact.)
 
 A stream uses 0x02 or 0x03 for a given schema, not both at once.
 
+## 0x06 controls, 0x07 value, 0x20 set: Controls
+
+Commands from the host to the program, declared by `core_control`
+(`sdk/core/core_control.h`) and drawn by Studio's Controls pane. They share
+this stream, the CRC and the `seq` counter (a host counts no loss for them).
+All values are int32.
+
+**0x06 controls** (device to host, re-sent once a second like the schema):
+
+| Field | Bytes | |
+|---|---|---|
+| layout_id | 1 | CRC-8 of the rest of the payload as declared (starting values). A new id means new firmware. |
+| count | 1 | Controls that follow. |
+| per control: kind | 1 | 0 momentary button (1 held, 0 released), 1 toggle (0/1), 2 slider. |
+| id | 1 | The program's number for the control. |
+| min, max, step | 4 each | Slider range and detent spacing. Buttons and toggles send 0, 1, 1. |
+| value | 4 | Current value. |
+| name_len, name | 1 + n | UTF-8 label, up to 40 bytes. |
+
+**0x07 value** (device to host): `id u8, value i32`. Sent after the device
+applies a set (even an unchanged one), and when the program changes a control.
+
+**0x20 set** (host to device): `id u8, value i32`, 11 bytes in all. The device
+ignores an unknown id, clamps a value into range and snaps it to a detent,
+then answers with 0x07. Over USB, write each set frame as one write: the
+device takes 11-byte OUT packets that start `A5 53 20` out of the CDC input
+before the program sees it. Over BLE, write to **Studio Control** (below).
+
+Example: set control 3 to 8, seq 0.
+
+```
+a5 53 20 00 05  03  08 00 00 00   f5
+```
+
 ## Reserved
 
 Type codes for later, so nobody else takes them. None are sent today.
@@ -125,14 +160,14 @@ Type codes for later, so nobody else takes them. None are sent today.
 |---|---|
 | 0x04 | Channel metadata: unit and scale per channel (the SDK is integer-only, so a channel in mdeg wants to plot in deg). |
 | 0x05 | Text: `print` output for links with no text path of their own (BLE). |
-| 0x10–0x1F | Host → device control: start, stop, rate, channel selection. |
+| 0x10–0x1F | Host → device scope control: start, stop, rate, channel selection. |
 
 ## Links
 
 | Link | Carries | Notes |
 |---|---|---|
 | USB CDC | frames + print text | Any baud setting; DTR must be asserted (opening the port does it) or the device sends nothing. Do not open at 1200 baud: closing such a port reboots the Core into its bootloader. |
-| Bluetooth LE | frames only | Service **Studio Link** `00005c00-8e22-4541-9d4c-21edae82ed19`, characteristic **Studio Scope** `00005c01-8e22-4541-9d4c-21edae82ed19`, notify only. Subscribe to start the stream. Notifications are up to 180 bytes; negotiate an ATT MTU of at least 183. Frames are batched: expect a few per notification, every 15–50 ms. |
+| Bluetooth LE | frames only | Service **Studio Link** `00005c00-8e22-4541-9d4c-21edae82ed19`, characteristic **Studio Scope** `00005c01-8e22-4541-9d4c-21edae82ed19`, notify only. Subscribe to start the stream. Set frames (0x20) go to **Studio Control** `00005c03-8e22-4541-9d4c-21edae82ed19`, write (with or without response), when the firmware declares controls. Notifications are up to 180 bytes; negotiate an ATT MTU of at least 183. Frames are batched: expect a few per notification, every 15–50 ms. |
 
 Nothing is sent while nobody is listening, and the schema frame always comes
 first when somebody starts.

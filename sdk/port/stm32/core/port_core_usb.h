@@ -76,6 +76,13 @@ static inline void core_usb_on_receive(core_usb_cdc_rx_cb_t cb, void *ctx)
     hal_usb_cdc_set_rx_callback(cb, ctx);
 }
 
+/* core_control: take Studio's Controls set frames out of the CDC input
+ * (SDK-internal, not API). */
+static inline void port_core_usb_control_sink(int (*sink)(const uint8_t *frame, uint16_t len))
+{
+    hal_usb_cdc_set_control_sink(sink);
+}
+
 static inline uint16_t core_usb_available(void)
 {
     return hal_usb_cdc_available();

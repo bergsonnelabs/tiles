@@ -23,7 +23,10 @@ from dataclasses import dataclass, field
 
 MAGIC = b"\xA5\x53"
 FRAME_SCHEMA, FRAME_DATA, FRAME_ROWS = 0x01, 0x02, 0x03
-KNOWN_FRAMES = (FRAME_SCHEMA, FRAME_DATA, FRAME_ROWS)
+# Controls (core_control): the device's control list and one control's value.
+# They share the stream and the seq counter; a plotter only steps over them.
+FRAME_CONTROLS, FRAME_CONTROL_VALUE = 0x06, 0x07
+KNOWN_FRAMES = (FRAME_SCHEMA, FRAME_DATA, FRAME_ROWS, FRAME_CONTROLS, FRAME_CONTROL_VALUE)
 
 # type code -> (name, struct format, wire bytes)
 TYPES = {
@@ -70,6 +73,7 @@ class ScopeDecoder:
     dropped: int = 0          # samples the device reported losing
     bad_frames: int = 0       # CRC-valid frames that did not parse
     frames: int = 0
+    control_values: dict[int, int] = field(default_factory=dict)  # id -> last reported value
     _buf: bytearray = field(default_factory=bytearray)
     _seq: int | None = None
     _next_n: int | None = None
@@ -114,6 +118,10 @@ class ScopeDecoder:
             self.dropped += (seq - self._seq - 1) & 0xFF
         self._seq = seq
 
+        if ftype in (FRAME_CONTROLS, FRAME_CONTROL_VALUE):
+            if ftype == FRAME_CONTROL_VALUE and len(p) == 5:
+                self.control_values[p[0]] = struct.unpack_from("<i", p, 1)[0]
+            return []
         if ftype == FRAME_SCHEMA:
             return self._schema(p)
         if not p or p[0] != self.schema_id or not self.channels:

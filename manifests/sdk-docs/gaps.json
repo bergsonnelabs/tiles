@@ -1,6 +1,6 @@
 {
   "schema": "studio-sdk-gaps/v1",
-  "source": "tiles@1993ec9",
+  "source": "tiles@3af7eb5",
   "subsystems": [
     {
       "id": "adc",
@@ -497,8 +497,8 @@
       "category": "scope",
       "gaps": [
         {
-          "title": "No host-to-device control channel",
-          "brief": "The stream is one-way. A host cannot start, stop or re-rate it, or pick channels; core_scope_enable() is firmware-side only. USB has an RX path and BLE would need a write characteristic beside Studio Scope.",
+          "title": "No host control of the stream itself",
+          "brief": "A host cannot start, stop or re-rate the stream, or pick channels; core_scope_enable() is firmware-side only. The host-to-device path exists now (core_control: set frames over USB CDC and Studio Control 0x5C03), so the 0x10-0x1F scope commands could ride it.",
           "tier": 2,
           "value": "M"
         },

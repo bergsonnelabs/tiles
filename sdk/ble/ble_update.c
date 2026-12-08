@@ -382,15 +382,23 @@ static void on_write(const uint8_t *data, uint16_t len, void *ctx)
  * Studio Link service
  * ============================================================ */
 
-static void (*s_attach)(uint16_t svc);
+/* Builders for the SDK's own characteristics: core_scope (Studio Scope) and
+ * core_control (Studio Control). */
+#define STUDIO_LINK_ATTACH_MAX 2u
+static void (*s_attach[STUDIO_LINK_ATTACH_MAX])(uint16_t svc);
 static uint8_t s_registered;
 
 int ble_studio_link_attach(void (*add)(uint16_t svc))
 {
     if (s_registered || !add) return -1;
-    if (s_attach && s_attach != add) return -1;
-    s_attach = add;
-    return 0;
+    for (unsigned i = 0; i < STUDIO_LINK_ATTACH_MAX; i++) {
+        if (s_attach[i] == add) return 0;
+        if (!s_attach[i]) {
+            s_attach[i] = add;
+            return 0;
+        }
+    }
+    return -1;
 }
 
 static void init_ops(void)
@@ -429,10 +437,12 @@ static void init_ops(void)
 
 void ble_studio_link_register(void)
 {
-    /* 3 characteristic slots: 1 + 3*3 = 10 attribute records, enough for
-     * scope + update (declaration, value, CCCD, user description each). */
-    uint16_t svc = ble_svc_add_service_id("Studio Link", 3, STUDIO_LINK_SERVICE_ID);
-    if (s_attach) s_attach(svc);
+    /* 4 characteristic slots: 1 + 4*3 = 13 attribute records, enough for
+     * scope + update (declaration, value, CCCD, user description each) and
+     * control (declaration, value, user description). */
+    uint16_t svc = ble_svc_add_service_id("Studio Link", 4, STUDIO_LINK_SERVICE_ID);
+    for (unsigned i = 0; i < STUDIO_LINK_ATTACH_MAX; i++)
+        if (s_attach[i]) s_attach[i](svc);
     s_char = ble_svc_add_char_id(svc, "Studio Update", STUDIO_LINK_UPDATE_ID,
                                  ACC_WRITE | ACC_NOTIFY, STUDIO_LINK_PACKET, on_write, 0);
     s_registered = 1;

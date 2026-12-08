@@ -325,10 +325,11 @@ static inline int core_scope_off_(void) { return 0; }
 
 /* ---- Coverage gaps (consumed by the SDK Coverage Table) ---- */
 
-// @studio unsupported tier=2 value=M title="No host-to-device control channel"
-//   The stream is one-way. A host cannot start, stop or re-rate it, or pick
-//   channels; core_scope_enable() is firmware-side only. USB has an RX path
-//   and BLE would need a write characteristic beside Studio Scope.
+// @studio unsupported tier=2 value=M title="No host control of the stream itself"
+//   A host cannot start, stop or re-rate the stream, or pick channels;
+//   core_scope_enable() is firmware-side only. The host-to-device path exists
+//   now (core_control: set frames over USB CDC and Studio Control 0x5C03),
+//   so the 0x10-0x1F scope commands could ride it.
 
 // @studio unsupported tier=2 value=M title="No units or scaling in the stream"
 //   The SDK is integer-only by convention (milli-units), so a channel in

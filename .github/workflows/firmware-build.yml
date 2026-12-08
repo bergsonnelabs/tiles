@@ -65,6 +65,8 @@ jobs:
             'tests/val-watchdog/**'
             'tests/val-scope/**'
             'tools/test_core_scope*'
+            'tools/test_core_control*'
+            'sdk/core/core_control.*'
             'tools/scope_decode.py'
             'docs/scope-protocol.md'
             'tools/serial_update.py'
@@ -240,6 +242,11 @@ jobs:
       # the example frames printed in docs/scope-protocol.md.
       - name: Scope protocol tests
         run: python3 tools/test_core_scope.py
+
+      # core_control on the same scripted link: declare, announce, apply a
+      # set from the host (clamped, snapped, echoed), and share the seq.
+      - name: Controls protocol tests
+        run: python3 tools/test_core_control.py
 
       # Serial update: the protocol core (su_core.c, host cc) on a simulated L4 and H5
       # flash, driven by the real host client — including a power cut after

@@ -1,6 +1,6 @@
 {
   "schema": "studio-manifest/v1",
-  "source": "tiles@1993ec9",
+  "source": "tiles@fcfff33",
   "categories": {
     "adc": {
       "label": "Core.ADC",
@@ -17,6 +17,10 @@
     "ble": {
       "label": "Core.BLE",
       "icon": "ᛒ"
+    },
+    "control": {
+      "label": "Core.Control",
+      "icon": "🎛"
     },
     "dac": {
       "label": "Core.DAC",
@@ -234,6 +238,190 @@
           "name": "value",
           "type": "int",
           "description": "32-bit value to store."
+        }
+      ],
+      "returns": "void"
+    },
+    {
+      "qname": [
+        "control",
+        "button"
+      ],
+      "symbol": "core_control_button",
+      "header": "core_control.h",
+      "category": "control",
+      "description": "Add a momentary button to Studio's Controls pane. It reads 1 while held, 0 otherwise. Declare once, at startup, then read it with value(id) or catch each press with changed(id).",
+      "params": [
+        {
+          "name": "id",
+          "type": "int",
+          "range": [
+            0,
+            255
+          ],
+          "description": "Your number for this control, unique in the program."
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "description": "Label shown in Studio."
+        }
+      ],
+      "returns": "int",
+      "icon": "🎛"
+    },
+    {
+      "qname": [
+        "control",
+        "toggle"
+      ],
+      "symbol": "core_control_toggle",
+      "header": "core_control.h",
+      "category": "control",
+      "description": "Add an on/off switch to Studio's Controls pane. Declare once, at startup; value(id) reads 1 while it is on.",
+      "params": [
+        {
+          "name": "id",
+          "type": "int",
+          "range": [
+            0,
+            255
+          ],
+          "description": "Your number for this control, unique in the program."
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "description": "Label shown in Studio."
+        },
+        {
+          "name": "on",
+          "type": "bool",
+          "description": "Starting state."
+        }
+      ],
+      "returns": "int"
+    },
+    {
+      "qname": [
+        "control",
+        "slider"
+      ],
+      "symbol": "core_control_slider",
+      "header": "core_control.h",
+      "category": "control",
+      "description": "Add a slider with detents to Studio's Controls pane: whole steps of `step` from `min` to `max`. Declare once, at startup; value(id) reads the current position.",
+      "params": [
+        {
+          "name": "id",
+          "type": "int",
+          "range": [
+            0,
+            255
+          ],
+          "description": "Your number for this control, unique in the program."
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "description": "Label shown in Studio."
+        },
+        {
+          "name": "min",
+          "type": "int",
+          "description": "Lowest value."
+        },
+        {
+          "name": "max",
+          "type": "int",
+          "description": "Highest value."
+        },
+        {
+          "name": "step",
+          "type": "int",
+          "range": [
+            1,
+            1000000
+          ],
+          "description": "Detent spacing."
+        },
+        {
+          "name": "value",
+          "type": "int",
+          "description": "Starting value (snapped to a detent)."
+        }
+      ],
+      "returns": "int"
+    },
+    {
+      "qname": [
+        "control",
+        "value"
+      ],
+      "symbol": "core_control_value",
+      "header": "core_control.h",
+      "category": "control",
+      "description": "Current value of a control: 1 / 0 for a button (held) or toggle (on), the position for a slider. 0 for an id that was never declared.",
+      "params": [
+        {
+          "name": "id",
+          "type": "int",
+          "range": [
+            0,
+            255
+          ],
+          "description": "The control's id."
+        }
+      ],
+      "returns": "int32_t",
+      "dsl_returns": "int"
+    },
+    {
+      "qname": [
+        "control",
+        "changed"
+      ],
+      "symbol": "core_control_changed",
+      "header": "core_control.h",
+      "category": "control",
+      "description": "Did Studio change this control since the last check? True once per change, then false until the next one. For a button, once per press (its release does not count). Use it to act on each button press.",
+      "params": [
+        {
+          "name": "id",
+          "type": "int",
+          "range": [
+            0,
+            255
+          ],
+          "description": "The control's id."
+        }
+      ],
+      "returns": "int",
+      "dsl_returns": "bool"
+    },
+    {
+      "qname": [
+        "control",
+        "set"
+      ],
+      "symbol": "core_control_set",
+      "header": "core_control.h",
+      "category": "control",
+      "description": "Change a control from the program (clamped like a change from Studio); Studio's Controls pane shows the new value.",
+      "params": [
+        {
+          "name": "id",
+          "type": "int",
+          "range": [
+            0,
+            255
+          ],
+          "description": "The control's id."
+        },
+        {
+          "name": "value",
+          "type": "int",
+          "description": "New value."
         }
       ],
       "returns": "void"

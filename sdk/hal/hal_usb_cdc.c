@@ -13,6 +13,14 @@
 
 #include "hal_usb_cdc.h"
 
+#if defined(STM32L422xx) || defined(STM32H523xx)
+/* core_control's set-frame sink (hal_usb_cdc_set_control_sink). Shared by
+ * both peripheral branches below. */
+static hal_usb_cdc_control_sink_t _control_sink;
+
+void hal_usb_cdc_set_control_sink(hal_usb_cdc_control_sink_t sink) { _control_sink = sink; }
+#endif
+
 /* Per-project USB identity. coregen emits CORE_USB_* into core_config.h from
  * the config.json "usb" block; anything unset falls back to the defaults
  * below. CMSIS-DAP hosts (pyOCD/OpenOCD) auto-detect by matching "CMSIS-DAP"
@@ -991,6 +999,19 @@ static void _rx_pull(void)
         }
     }
 #endif
+
+    /* A Controls set frame from Studio (docs/scope-protocol.md, type 0x20)
+     * goes to the sink core_control installed, ahead of the ring, like the
+     * reset frame: the program's own input never sees it. Anything the sink
+     * refuses (a bad CRC) carries on as ordinary data. */
+    if (count == HAL_USB_CDC_CONTROL_FRAME_LEN && _control_sink) {
+        ll_usb_pma_read(PMA_EP1_RX, tmp, count);
+        if (tmp[0] == 0xA5u && tmp[1] == 0x53u && tmp[2] == 0x20u && _control_sink(tmp, count)) {
+            _cdc.rx_held = 0;
+            ll_usb_ep_set_stat_rx(1, USB_EP_STAT_VALID);
+            return;
+        }
+    }
 
     if (!_cdc.rx_cb) {
         uint16_t space = (uint16_t)(HAL_USB_CDC_RX_BUF_SIZE - 1u
@@ -2628,6 +2649,19 @@ static void _rx_pull(void)
         }
     }
 #endif
+
+    /* A Controls set frame from Studio (docs/scope-protocol.md, type 0x20)
+     * goes to the sink core_control installed, ahead of the ring, like the
+     * reset frame: the program's own input never sees it. Anything the sink
+     * refuses (a bad CRC) carries on as ordinary data. */
+    if (count == HAL_USB_CDC_CONTROL_FRAME_LEN && _control_sink) {
+        ll_usb_drd_pma_read(PMA_EP1_RX, tmp, count);
+        if (tmp[0] == 0xA5u && tmp[1] == 0x53u && tmp[2] == 0x20u && _control_sink(tmp, count)) {
+            _cdc.rx_held = 0;
+            ll_usb_drd_chep_set_stat_rx(1, USB_CHEP_STAT_VALID);
+            return;
+        }
+    }
 
     if (!_cdc.rx_cb) {
         uint16_t space = (uint16_t)(HAL_USB_CDC_RX_BUF_SIZE - 1u
