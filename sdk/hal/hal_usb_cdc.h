@@ -134,6 +134,18 @@ int hal_usb_cdc_printf(const char *fmt, ...)
 
 /* ---- RX ---- */
 
+/** Bytes in a Controls set frame: A5 53 20 seq 05 id value(i32) crc. */
+#define HAL_USB_CDC_CONTROL_FRAME_LEN 11u
+
+/** Takes a whole set frame from the USB ISR. Returns 1 if it was taken. */
+typedef int (*hal_usb_cdc_control_sink_t)(const uint8_t *frame, uint16_t len);
+
+/**
+ * Route Studio's Controls set frames (one per OUT packet) to `sink` instead
+ * of the program's receive path. core_control installs it; NULL removes it.
+ */
+void hal_usb_cdc_set_control_sink(hal_usb_cdc_control_sink_t sink);
+
 /**
  * Set a callback for received data.
  * Called from the USB ISR with a pointer to data copied from PMA.

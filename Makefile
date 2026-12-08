@@ -548,7 +548,8 @@ endif
 #
 #   "scope": { "enabled": false }
 #
-# which compiles every core_scope_* call to nothing: the production-build
+# which compiles every core_scope_* call to nothing, and core_control_* with
+# it (Controls ride the Scope link): the production-build
 # switch (no flash, no RAM, no Studio Scope characteristic; Studio Link stays
 # for the BLE firmware update). A project that never
 # calls core_scope pays nothing either way: --gc-sections drops the module.
@@ -780,6 +781,7 @@ GEN_OBJS = $(GEN_SOURCES:.c=.o)
 # (core_ble.o stays BLE-gated, below.)
 CORE_OBJS = $(BUILD_DIR)/sdk/core/core_led.o $(BUILD_DIR)/sdk/core/core_pdm.o \
             $(BUILD_DIR)/sdk/core/core_stepper.o $(BUILD_DIR)/sdk/core/core_scope.o \
+            $(BUILD_DIR)/sdk/core/core_control.o \
             $(BUILD_DIR)/sdk/core/core_watchdog.o $(BUILD_DIR)/sdk/core/core_nvm.o \
             $(BUILD_DIR)/sdk/core/core_adc.o $(BUILD_DIR)/sdk/core/core_reset.o
 # Link order = flash order. The linker scripts place prebuilt archives (the ST
@@ -976,6 +978,11 @@ $(BUILD_DIR)/sdk/core/core_stepper.o: $(SDK_DIR)sdk/core/core_stepper.c $(GEN_HE
 	$(Q)$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/sdk/core/core_scope.o: $(SDK_DIR)sdk/core/core_scope.c $(GEN_HEADERS)
+	$(Q)mkdir -p $(dir $@)
+	$(LOG) "  CC    $<"
+	$(Q)$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/sdk/core/core_control.o: $(SDK_DIR)sdk/core/core_control.c $(GEN_HEADERS)
 	$(Q)mkdir -p $(dir $@)
 	$(LOG) "  CC    $<"
 	$(Q)$(CC) $(CFLAGS) -c $< -o $@

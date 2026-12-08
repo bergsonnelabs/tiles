@@ -1,0 +1,9 @@
+{
+  "core": "Core.ST.L4",
+  "clock": "max",
+  "bootloader": "rom",
+  "usb": {
+    "enabled": true
+  },
+  "pads": {}
+}

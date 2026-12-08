@@ -16,6 +16,7 @@
  * what it had to drop.
  */
 #include "core_scope.h"
+#include "core_scope_frames.h"
 #include "core_caps.h"
 
 #if CORE_SCOPE_ENABLED
@@ -84,6 +85,11 @@ static uint32_t         s_interval_ms; /* update() gate */
 static uint32_t         s_last_ms;
 
 static const core_scope_link_t *s_link;
+
+/* Another module's frames on this link (core_control): run from pump() while
+ * a host listens, after the scope's own. `fresh` on the first pump of a
+ * session, so it can announce itself. */
+static void (*s_extra)(uint32_t now, int fresh);
 
 /* Staging: whole frames, back to back. s_tx_cont counts the bytes at the
  * front that are the tail of a frame already partly sent. */
@@ -370,7 +376,7 @@ uint32_t core_scope_dropped(void) { return s_drop_total; }
 
 void core_scope_sample(void)
 {
-    if (!s_active) return;
+    if (!s_active || s_count == 0) return;
 
     uint32_t stamp = s_rate_mhz ? s_sample_n : core_millis();
     s_sample_n++; /* counts dropped samples too: the gap is how the host sees them */
@@ -467,13 +473,14 @@ static int emit_rows(uint16_t tail, uint16_t avail, uint32_t now)
 
 void core_scope_pump(void)
 {
-    if (!s_enabled || !s_link || s_count == 0) return;
+    if (!s_enabled || !s_link || (s_count == 0 && !s_extra)) return;
     if (!s_link->ready()) {
         if (s_active) scope_stop();
         return;
     }
 
     uint32_t now = core_millis();
+    int      fresh = 0;
     if (!s_active) {
         /* A host just arrived. Start clean: it gets the channel list first
          * and nothing sampled before it was listening. */
@@ -486,16 +493,19 @@ void core_scope_pump(void)
             s_schema_dirty = 0;
         }
         s_active = 1;
+        fresh = 1;
     }
 
-    if (!s_schema_sent || (now - s_schema_ms) >= SCOPE_SCHEMA_MS) {
+    if (s_count == 0) {
+        /* Nothing to plot, only the other module's frames. */
+    } else if (!s_schema_sent || (now - s_schema_ms) >= SCOPE_SCHEMA_MS) {
         if (emit_schema(now) == 0) {
             s_schema_sent = 1;
             s_schema_ms = now;
         }
     }
 
-    if (s_schema_sent) {
+    if (s_count && s_schema_sent) {
         if (!s_rate_mhz) {
             /* Timestamped frames carry no sample number, so ring drops are
              * reported the way the host already counts loss: a seq gap. */
@@ -515,8 +525,29 @@ void core_scope_pump(void)
         }
     }
 
+    if (s_extra) s_extra(now, fresh);
+
     flush(now);
 }
+
+/* ---- Other modules' frames (core_scope_frames.h) ---- */
+
+void core_scope_attach_extra_(void (*service)(uint32_t now, int fresh))
+{
+    core_scope_init();
+    s_extra = service;
+}
+
+int core_scope_stage_frame_(uint8_t type, const uint8_t *payload, uint8_t len)
+{
+    if (!s_active) return -1;
+    if (frame_begin(type, len, core_millis()) != 0) return -1;
+    frame_put(payload, len);
+    frame_end();
+    return 0;
+}
+
+uint8_t core_scope_crc8_(uint8_t crc, const uint8_t *p, uint16_t n) { return crc8(crc, p, n); }
 
 void core_scope_update(void)
 {
