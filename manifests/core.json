@@ -1,6 +1,6 @@
 {
   "schema": "studio-manifest/v1",
-  "source": "tiles@3af7eb5",
+  "source": "tiles@fcfff33",
   "categories": {
     "adc": {
       "label": "Core.ADC",
@@ -384,7 +384,7 @@
       "symbol": "core_control_changed",
       "header": "core_control.h",
       "category": "control",
-      "description": "Did Studio change this control since the last check? True once per change, then false until the next one. Use it to act on each button press.",
+      "description": "Did Studio change this control since the last check? True once per change, then false until the next one. For a button, once per press (its release does not count). Use it to act on each button press.",
       "params": [
         {
           "name": "id",

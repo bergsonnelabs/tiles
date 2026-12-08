@@ -1,6 +1,6 @@
 {
   "schema": "studio-sdk-docs/v2",
-  "source": "tiles@3af7eb5",
+  "source": "tiles@fcfff33",
   "category": "control",
   "label": "Core.Control",
   "icon": "🎛",
@@ -191,7 +191,7 @@
       "name": "core_control_changed",
       "signature": "core_control_changed(uint8_t id)",
       "returns": "int",
-      "brief": "Did Studio change this control since the last check? True once per change, then false until the next one. Use it to act on each button press.",
+      "brief": "Did Studio change this control since the last check? True once per change, then false until the next one. For a button, once per press (its release does not count). Use it to act on each button press.",
       "params": [
         {
           "name": "id",

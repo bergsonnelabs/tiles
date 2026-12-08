@@ -87,8 +87,8 @@ static uint32_t         s_last_ms;
 static const core_scope_link_t *s_link;
 
 /* Another module's frames on this link (core_control): run from pump() while
- * a host listens, after the scope's own. `fresh` on the first pump of a
- * session, so it can announce itself. */
+ * a host listens, after the schema and before the samples. `fresh` on the
+ * first pump of a session, so it can announce itself. */
 static void (*s_extra)(uint32_t now, int fresh);
 
 /* Staging: whole frames, back to back. s_tx_cont counts the bytes at the
@@ -473,7 +473,11 @@ static int emit_rows(uint16_t tail, uint16_t avail, uint32_t now)
 
 void core_scope_pump(void)
 {
-    if (!s_enabled || !s_link || (s_count == 0 && !s_extra)) return;
+    /* Paused (core_scope_enable(0)) stops the plot, not the other module's
+     * frames: a Controls toggle that pauses the Scope must still be able to
+     * turn it back on. */
+    const int plot = s_enabled && s_count;
+    if (!s_link || (!plot && !s_extra)) return;
     if (!s_link->ready()) {
         if (s_active) scope_stop();
         return;
@@ -496,7 +500,7 @@ void core_scope_pump(void)
         fresh = 1;
     }
 
-    if (s_count == 0) {
+    if (!plot) {
         /* Nothing to plot, only the other module's frames. */
     } else if (!s_schema_sent || (now - s_schema_ms) >= SCOPE_SCHEMA_MS) {
         if (emit_schema(now) == 0) {
@@ -505,7 +509,12 @@ void core_scope_pump(void)
         }
     }
 
-    if (s_count && s_schema_sent) {
+    /* Before the samples: a backlog in the ring fills staging to the brim,
+     * and the other module's few frames (a value echo the host waits for, the
+     * periodic announcement) would never find room behind it. */
+    if (s_extra) s_extra(now, fresh);
+
+    if (plot && s_schema_sent) {
         if (!s_rate_mhz) {
             /* Timestamped frames carry no sample number, so ring drops are
              * reported the way the host already counts loss: a seq gap. */
@@ -524,8 +533,6 @@ void core_scope_pump(void)
             s_tail = tail;
         }
     }
-
-    if (s_extra) s_extra(now, fresh);
 
     flush(now);
 }
@@ -551,8 +558,7 @@ uint8_t core_scope_crc8_(uint8_t crc, const uint8_t *p, uint16_t n) { return crc
 
 void core_scope_update(void)
 {
-    if (!s_enabled) return;
-    if (s_active) {
+    if (s_enabled && s_active) {
         if (s_interval_ms) {
             uint32_t now = core_millis();
             if ((now - s_last_ms) >= s_interval_ms) {

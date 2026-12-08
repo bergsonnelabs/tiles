@@ -70,7 +70,12 @@ static int32_t get_i32(const uint8_t *p)
 static uint8_t name_len(const char *name)
 {
     size_t n = strlen(name);
-    return (uint8_t)(n > CTL_NAME_MAX ? CTL_NAME_MAX : n);
+    if (n > CTL_NAME_MAX) {
+        n = CTL_NAME_MAX;
+        /* Never cut a UTF-8 sequence in half: back off its continuation bytes. */
+        while (n && ((uint8_t)name[n] & 0xC0u) == 0x80u) n--;
+    }
+    return (uint8_t)n;
 }
 
 static ctl_t *find(uint8_t id)
@@ -88,7 +93,7 @@ static int32_t legal(const ctl_t *c, int32_t v)
     int32_t hi = c->min < c->max ? c->max : c->min;
     if (v <= lo) return lo;
     if (v >= hi) {
-        int64_t top = lo + ((int64_t)(hi - lo) / c->step) * c->step;
+        int64_t top = lo + (((int64_t)hi - lo) / c->step) * c->step;
         return (int32_t)top;
     }
     int64_t k = ((int64_t)v - lo + c->step / 2) / c->step;
@@ -192,7 +197,8 @@ static void service(uint32_t now, int fresh)
         }
         if (v == c->value) continue;
         c->value = v;
-        c->changed = 1;
+        /* A button's changed() edge is its press, not its release. */
+        if (c->kind != CORE_CONTROL_BUTTON || v) c->changed = 1;
         if (s_cb) s_cb(c->id, v);
     }
 
@@ -266,7 +272,9 @@ int core_control_add(uint8_t id, core_control_kind_t kind, const char *name, int
     if (s_count >= CORE_CONTROL_MAX) return -1;
     if (kind == CORE_CONTROL_SLIDER && (step <= 0 || min == max)) return -1;
     uint16_t len = (uint16_t)(s_payload + CTL_FIXED + name_len(name));
-    if (len > CTL_MAX_PAYLOAD) return -1;
+    /* The announcement must fit the payload field and, whole, the scope's
+     * staging (6 bytes of framing around it), or it is never sent. */
+    if (len > CTL_MAX_PAYLOAD || len + 6u > CORE_SCOPE_TX_BYTES) return -1;
 
     ctl_t *c = &s_ctl[s_count];
     memset(c, 0, sizeof *c);

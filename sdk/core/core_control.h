@@ -164,7 +164,8 @@ int32_t core_control_value(uint8_t id);
 
 /**
  * Did Studio change this control since the last check? True once per
- * change, then false until the next one. Use it to act on each button press.
+ * change, then false until the next one. For a button, once per press (its
+ * release does not count). Use it to act on each button press.
  * @studio expose category=control name=changed returns=bool
  * @studio twin partial
  * @param id [0..255] The control's id.

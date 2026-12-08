@@ -14,9 +14,9 @@
 
 /**
  * Run `service` from every core_scope_pump() while a host listens, after the
- * scope's own frames. `fresh` is 1 on the first pump of a session (a host
- * just arrived): the moment to announce. One service; a second replaces it.
- * Pumping then runs even with no channels registered.
+ * scope's schema and before its samples. `fresh` is 1 on the first pump of a
+ * session (a host just arrived): the moment to announce. One service; a
+ * second replaces it. Pumping then runs even with no channels registered.
  */
 void core_scope_attach_extra_(void (*service)(uint32_t now, int fresh));
 

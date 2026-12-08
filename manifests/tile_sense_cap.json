@@ -1,6 +1,6 @@
 {
   "schema": "studio-manifest/v1",
-  "source": "tiles@3af7eb5",
+  "source": "tiles@971de0c",
   "tile": "Sense.CAP",
   "palette": {
     "label": "Sense.CAP",

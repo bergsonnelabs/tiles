@@ -1,6 +1,6 @@
 {
   "schema": "studio-sdk-docs/v2",
-  "source": "tiles@3af7eb5",
+  "source": "tiles@f356b04",
   "category": "led",
   "label": "Core.LED",
   "icon": "☀",
